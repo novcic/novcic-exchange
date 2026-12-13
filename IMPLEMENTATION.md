@@ -1,5 +1,11 @@
 # Expanded platform implementation
 
+## Homepage refresh • 2026-12-13
+
+The homepage now introduces Bitcoin trading with the Meadow palette, a local landscape illustration and the existing Bitcoin asset. Visitors can create an account or open the BTC/USDT market. Signed-in traders can open trading or analytics directly. Product links open Up/Down, Recurring buys and Earn. The footer links to Trading rules and Guides. Following a link to a different page starts at the top, keeping the destination heading in view on phones. Tab changes within a page preserve scroll position.
+
+The production build, ESLint, contract checks and all nine local release browser tests passed. Homepage checks cover both session states, image loading, links, horizontal overflow and the selected Recurring buys tab. Visual review included 320, 390, 843, 1001, 1366, 1440 and 2048 pixel widths. The local browser suite uses fixtures for session and investment data.
+
 ## Dev review • 2026-12-13
 
 - The public demo and private load project run on nk.ax with separate credentials, volumes and networks. See [deployment operations](deploy/README.md). Two consecutive private bootstraps and compose activations kept the same chain manifest and running container IDs.

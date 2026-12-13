@@ -1,0 +1,192 @@
+#root:has(> .home) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+.home {
+  flex: 1;
+  width: min(1200px, 90%);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.home main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-hero {
+  display: grid;
+  grid-template-columns: 46% 54%;
+  align-items: center;
+  flex: 1;
+  padding-block: clamp(32px, 6vh, 88px);
+}
+
+.home-kicker, .home-actions, .home footer, .home footer a {
+  display: flex;
+  align-items: center;
+}
+
+.home-kicker {
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--primary);
+  margin-bottom: 22px;
+}
+
+.home-kicker svg, .home-symbol svg {
+  width: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.home h1 {
+  font-size: clamp(44px, 5.55vw, 76px);
+  line-height: 1.06;
+  letter-spacing: -.05em;
+  font-weight: 700;
+}
+
+.home h1 span { color: var(--primary); }
+
+.home p {
+  color: var(--muted);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.home-copy p {
+  max-width: 25em;
+  font-size: clamp(16px, 1.35vw, 19px);
+  margin-block: 22px 32px;
+}
+
+.home-actions { gap: 12px; flex-wrap: wrap; }
+
+.home-actions a {
+  gap: 16px;
+  padding: 12px 20px;
+  font-size: 15px;
+  border-radius: var(--radius-control);
+  min-height: 48px;
+}
+
+.home-landscape {
+  position: relative;
+  pointer-events: none;
+}
+
+.home-landscape img { display: block; width: 100%; height: auto; }
+
+/* Align the Bitcoin asset with the sun's halo in the 660 × 456 illustration. */
+.home-landscape .home-sun {
+  position: absolute;
+  width: calc(98 / 660 * 100%);
+  top: calc(71 / 456 * 100%);
+  left: calc(286 / 660 * 100%);
+}
+
+.home-products {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-block: 1px solid var(--border);
+  padding-block: 32px;
+}
+
+.home-products a {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  align-content: start;
+  gap: 14px;
+  padding-inline: clamp(20px, 2.6vw, 40px);
+  color: var(--primary);
+}
+
+.home-products a:first-child { padding-left: 0; }
+.home-products a:last-child { padding-right: 0; }
+.home-products a + a { border-left: 1px solid var(--border); }
+
+.home-symbol {
+  display: grid;
+  place-items: center;
+  background: var(--surface-hover);
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  transition: background-color 120ms, color 120ms;
+}
+
+.home-products h2 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -.035em;
+  color: var(--text);
+}
+
+.home-products .action-icon { font-size: 20px; }
+.home-products p { grid-column: 1 / -1; max-width: 38ch; text-wrap: balance; }
+
+.home-products a:is(:hover, :focus-visible) .home-symbol {
+  color: var(--on-primary);
+  background: var(--primary);
+}
+
+.home-products a:is(:hover, :focus-visible) h2 { color: var(--primary); }
+
+.home footer {
+  gap: 24px;
+  padding-block: 20px;
+  font-size: 14px;
+}
+
+.home footer .logo { margin-right: auto; font-size: 20px; }
+.home footer a { gap: 6px; min-height: 44px; }
+.home footer a:hover { text-decoration: underline; }
+
+@media (min-width: 1001px) and (max-height: 820px) {
+  .home-hero { padding-block: 22px; }
+  .home-landscape { width: min(100%, 580px); justify-self: end; }
+  .home-products { padding-block: 24px; }
+  .home footer { padding-block: 12px; }
+}
+
+@media (max-width: 1000px) {
+  .home-hero { grid-template-columns: 49% 51%; }
+  .home-actions a { font-size: 14px; gap: 8px; padding-inline: 14px; }
+  .home-products a { gap: 10px; }
+  .home-products h2 { font-size: 18px; }
+  .home-symbol { width: 36px; height: 36px; }
+  .home-symbol svg { width: 20px; }
+}
+
+@media (max-width: 840px) {
+  .home { width: min(92%, 620px); }
+  .home-hero { grid-template-columns: 1fr; text-align: center; gap: 26px; padding-block: 40px 24px; }
+  .home h1 { font-size: clamp(39px, 10.8vw, 60px); }
+  .home-kicker, .home-actions { justify-content: center; }
+  .home-kicker { margin-bottom: 16px; font-size: 14px; }
+  .home-copy p { margin: 18px auto 24px; }
+  .home-actions { gap: 8px; }
+  .home-landscape { width: min(100%, 440px); margin-inline: auto; }
+  .home-products { grid-template-columns: 1fr; padding: 0; }
+  .home-products a { padding: 22px 0; gap: 6px 12px; }
+  .home-products a + a { border-left: none; border-top: 1px solid var(--border); }
+  .home-products p { grid-column: 2 / -1; max-width: none; }
+  .home footer { gap: 16px; }
+}
+
+@media (max-width: 380px) {
+  .home-actions a { font-size: 13px; padding-inline: 9px; gap: 4px; }
+  .home footer { gap: 12px; font-size: 13px; flex-wrap: wrap; }
+  .home footer .logo { font-size: 18px; }
+  .home footer .logo-mark { margin-right: 6px; }
+}

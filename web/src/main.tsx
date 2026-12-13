@@ -6,7 +6,7 @@ import ProfileMenu from './ProfileMenu';
 import Toasts from './Toasts';
 import React, { createContext, useContext, useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigationType, useNavigate } from 'react-router-dom';
 import countries from 'i18n-iso-countries';
 import english from 'i18n-iso-countries/langs/en.json';
 import '@fontsource/inter/latin-400.css';
@@ -30,8 +30,22 @@ import ApiAccess from './ApiAccess';
 import './tokens.css';
 import './layout.css';
 import './meadow.css';
+import Landing, { Logo } from './Landing';
+import './Landing.css';
 countries.registerLocale(english);
 const countryList = Object.entries(countries.getNames('en', { select: 'official' })).sort((a, b) => a[1].localeCompare(b[1]));
+function PageScroll() {
+  const { pathname } = useLocation();
+  const navigation = useNavigationType();
+  const previous = React.useRef(pathname);
+  React.useLayoutEffect(() => {
+    // Keep scroll on product tab changes and let the browser restore back/forward visits.
+    if (previous.current !== pathname && navigation !== 'POP') window.scrollTo(0, 0);
+    previous.current = pathname;
+  }, [pathname, navigation]);
+  return null;
+}
+
 function App() {
   const user = useSyncExternalStore(subscribe, currentUser);
   const [ready, setReady] = useState(false); const [startupError, setStartupError] = useState('');
@@ -40,14 +54,10 @@ function App() {
     .then(() => setReady(true)).catch(e => setStartupError(e.message)); };
   useEffect(boot, []);
   if (!ready) return <main className="startup"><Logo/><p role="status">{startupError || 'Connecting to Novčić…'}</p>{startupError && <button onClick={boot}>Retry connection</button>}</main>;
-  return <BrowserRouter><Toasts/><header className="header"><Link to="/" aria-label="Novčić home"><Logo/></Link><nav className="primary-nav" aria-label="Main navigation"><TradeMenu/><NavLink className="header-nav-control" to="/up-down">Up/Down</NavLink><NavLink className="header-nav-control" to="/invest">Earn & invest</NavLink>{user&&<NavLink className="header-nav-control" to="/analytics">Analytics</NavLink>}</nav><div className="header-right">{user ? <ProfileMenu user={user}/> : <><Link to="/login" className="login-link">Sign in</Link><Link to="/register" className="button small">Create account</Link></>}</div></header>
+  return <BrowserRouter><PageScroll/><Toasts/><header className="header"><Link to="/" aria-label="Novčić home"><Logo/></Link><nav className="primary-nav" aria-label="Main navigation"><TradeMenu/><NavLink className="header-nav-control" to="/up-down">Up/Down</NavLink><NavLink className="header-nav-control" to="/invest">Earn & invest</NavLink>{user&&<NavLink className="header-nav-control" to="/analytics">Analytics</NavLink>}</nav><div className="header-right">{user ? <ProfileMenu user={user}/> : <><Link to="/login" className="login-link">Sign in</Link><Link to="/register" className="button small">Create account</Link></>}</div></header>
     {signoutError && <div className="global-error" role="alert">{signoutError}</div>}
-    <Routes><Route path="/analytics" element={user?<Analytics/>:<Navigate to="/login" replace/>}/><Route path="/up-down" element={<UpDown/>}/><Route path="/profile/*" element={user?<Profile/>:<Navigate to="/login" replace/>}/><Route path="/" element={<Landing/>}/><Route path="/register" element={user ? <Navigate to="/assets" replace/> : <Auth register/>}/><Route path="/login" element={user ? <Navigate to="/assets" replace/> : <Auth/>}/><Route path="/assets" element={user ? <Assets/> : <Navigate to="/login" replace/>}/><Route path="/trade" element={<Terminal/>}/><Route path="/trading-rules" element={<TradingRules/>}/><Route path="/invest" element={<Invest/>}/><Route path="/portfolio" element={user ? <PortfolioPage/> : <Navigate to="/login" replace/>}/><Route path="/api-access" element={user ? <ApiAccess/> : <Navigate to="/login" replace/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Routes>
+    <Routes><Route path="/analytics" element={user?<Analytics/>:<Navigate to="/login" replace/>}/><Route path="/up-down" element={<UpDown/>}/><Route path="/profile/*" element={user?<Profile/>:<Navigate to="/login" replace/>}/><Route path="/" element={<Landing signedIn={!!user}/>}/><Route path="/register" element={user ? <Navigate to="/assets" replace/> : <Auth register/>}/><Route path="/login" element={user ? <Navigate to="/assets" replace/> : <Auth/>}/><Route path="/assets" element={user ? <Assets/> : <Navigate to="/login" replace/>}/><Route path="/trade" element={<Terminal/>}/><Route path="/trading-rules" element={<TradingRules/>}/><Route path="/invest" element={<Invest/>}/><Route path="/portfolio" element={user ? <PortfolioPage/> : <Navigate to="/login" replace/>}/><Route path="/api-access" element={user ? <ApiAccess/> : <Navigate to="/login" replace/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Routes>
   </BrowserRouter>;
-}
-function Logo() { return <span className="logo"><span className="logo-mark">N</span>novčić<span className="logo-dot">.</span></span>; }
-function Landing() {
-  return <><main className="landing"><div className="eyebrow">DIGITAL ASSET EXCHANGE / BTC · USDT</div><section className="intro"><div><h1>A clear view.<br/>A precise execution.</h1><p>Spot and derivatives. Funding and trading accounts. A clear view of every order, position, and asset.</p><div className="actions"><Link className="button" to={currentUser() ? '/assets' : '/register'}>Open your account <ArrowIcon/></Link><Link className="outline-button" to="/trade">Explore the terminal</Link></div></div><div className="market-spec"><div className="spec-top"><span>01 / SPOT MARKET</span><span className="badge">BTC/USDT</span></div><div className="pair-display">BTC<span>/ USDT</span></div><div className="spec-row"><span>Order execution</span><strong>Price · Time priority</strong></div><div className="spec-row"><span>Order types</span><strong>Limit / Market</strong></div><div className="spec-row"><span>Trading fee</span><strong>0.10% spot</strong></div><div className="spec-row"><span>Settlement</span><strong>Atomic</strong></div></div></section><section className="principles"><article><span className="index">01</span><h2>Every order visible.</h2><p>Real participant orders. Aggregated price levels. A transparent view of available liquidity.</p></article><article><span className="index">02</span><h2>Your assets, organized.</h2><p>Keep Funding separate from Unified Trading. Transfer available balances when you are ready to trade.</p></article><article><span className="index">03</span><h2>Built for precision.</h2><p>Exact decimal accounting, reserved order funds, and a complete record of every balance movement.</p></article></section></main><footer><Logo/><span>Precision in every transaction.</span><span>BTC/USDT · Spot</span></footer></>;
 }
 function CountrySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [search, setSearch] = useState(''); const [open, setOpen] = useState(false);
