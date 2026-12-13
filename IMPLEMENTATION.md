@@ -6,6 +6,8 @@ The homepage now introduces Bitcoin trading with the Meadow palette, a local lan
 
 The production build, ESLint, contract checks and all nine local release browser tests passed. Homepage checks cover both session states, image loading, links, horizontal overflow and the selected Recurring buys tab. Visual review included 320, 390, 843, 1001, 1366, 1440 and 2048 pixel widths. The local browser suite uses fixtures for session and investment data.
 
+The deployed build passed all nine release checks. A signed-in test account opened spot, analytics and recurring buys. A returning browser reused a pre-release HTML document. The web server now revalidates the SPA entry point while keeping static asset caching unchanged. An isolated nginx check covered the root, direct index, account, investment and trading routes, the illustration and the JavaScript bundle. A matching ETag returned HTTP 304, and the existing security headers remained present. The mobile theme color now follows the Meadow canvas.
+
 ## Dev review • 2026-12-13
 
 - The public demo and private load project run on nk.ax with separate credentials, volumes and networks. See [deployment operations](deploy/README.md). Two consecutive private bootstraps and compose activations kept the same chain manifest and running container IDs.
