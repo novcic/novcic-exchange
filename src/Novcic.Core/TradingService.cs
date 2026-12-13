@@ -30,7 +30,7 @@ public partial class TradingService(ExchangeDb db, AmmSettings? settings = null)
         db.Receipts.Add(new Receipt { UserId = userId, Key = key, Fingerprint = fingerprint, Response = response });
         await db.SaveChangesAsync();
         var collateralTopUp = body is TransferRequest { To: "Unified Trading" };
-        if (!collateralTopUp && operation is "place" or "transfer" or "settle-cash" or "supply" or "borrow" or "repay" or "add-collateral" or "add-liquidity" or "swap") {
+        if (!collateralTopUp && operation is "binary" or "place" or "transfer" or "settle-cash" or "supply" or "borrow" or "repay" or "add-collateral" or "add-liquidity" or "swap") {
             if(body is not PlaceOrder { ReduceOnly: true }) await CheckRisk(userId);
         }
         await AdvanceRevision();

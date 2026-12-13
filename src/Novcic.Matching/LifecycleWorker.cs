@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Novcic.Core;
 namespace Novcic.Matching;
-public class LifecycleWorker(IServiceScopeFactory scopes,ILogger<LifecycleWorker> log):BackgroundService
+public class LifecycleWorker(IServiceScopeFactory scopes, BinaryFeed feed, ILogger<LifecycleWorker> log):BackgroundService
 {
     private async Task Run(Func<TradingService,Task> action,CancellationToken stop)
     {
@@ -15,6 +15,7 @@ public class LifecycleWorker(IServiceScopeFactory scopes,ILogger<LifecycleWorker
     {
         using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1));
         while(await timer.WaitForNextTickAsync(stop))try {
+            await Run(s=>s.SettleBinary(DateTime.UtcNow, feed.Trades),stop);
             await Run(s=>s.ProcessMarkets(),stop);
             try{await Run(s=>s.ProcessLiquidity(),stop);}catch(RuleException e){log.LogWarning("AMM cycle deferred: {Reason}",e.Message);}
             using var scope=scopes.CreateScope();var db=scope.ServiceProvider.GetRequiredService<ExchangeDb>();

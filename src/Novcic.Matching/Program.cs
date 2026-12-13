@@ -19,6 +19,8 @@ if(fees.DerivativeLevels<1||fees.DerivativeLevels>20)throw new InvalidOperationE
 builder.Services.AddSingleton(fees);
 builder.Services.AddScoped<TradingService>();
 builder.Services.AddHttpClient();
+builder.Services.AddSingleton<BinaryFeed>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<BinaryFeed>());
 builder.Services.AddHostedService<IndexWorker>();
 builder.Services.AddHostedService<OptionReferenceWorker>();
 builder.Services.AddHostedService<SettlementRecoveryWorker>();
@@ -97,5 +99,23 @@ app.MapPost("/withdraw/{user:guid}", async (Guid user, WithdrawalRequest body, H
     Results.Content(await svc.Command(user, req.Headers["Idempotency-Key"].ToString(), "withdraw", body, () => svc.Withdraw(user, body, config["ChainGeneration"] ?? throw new RuleException("Chain is not configured."))), "application/json"));
 app.MapPost("/withdraw-finish/{user:guid}/{id:guid}/{success:bool}", async (Guid user, Guid id, bool success, HttpRequest req, TradingService svc) =>
     Results.Content(await svc.Command(user, req.Headers["Idempotency-Key"].ToString(), "withdraw-finish", new { id, success }, () => svc.FinishWithdrawal(user, id, success)), "application/json"));
+app.MapGet("/binary/market", (BinaryFeed feed) => new
+{
+    symbol = "BTCUSDT", duration = 300, multiplier = 1.9m, serverTime = DateTime.UtcNow, points = feed.Chart
+});
+app.MapGet("/binary/{user:guid}", async (Guid user, ExchangeDb db, long? before) =>
+{
+    var rows = db.BinaryTickets.AsNoTracking().Where(t => t.UserId == user);
+    var history = await rows.Where(t => t.SettledAt != null && (before == null || t.Id < before))
+        .OrderByDescending(t => t.Id).Take(51).ToListAsync();
+    return new
+    {
+        active = await rows.Where(t => t.SettledAt == null).OrderByDescending(t => t.Id).ToListAsync(),
+        history = history.Take(50), next = history.Count > 50 ? history[49].Id.ToString() : null
+    };
+});
+app.MapPost("/binary/{user:guid}", async (Guid user, BinaryRequest body, HttpRequest req, TradingService svc, BinaryFeed feed) =>
+    Results.Content(await svc.Command(user, req.Headers["Idempotency-Key"].ToString(), "binary", body,
+        () => svc.OpenBinary(user, body, feed.Trades.FirstOrDefault(), feed.Reserve)), "application/json"));
 app.MapProducts();
 app.Run();
