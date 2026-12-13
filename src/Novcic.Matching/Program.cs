@@ -66,7 +66,7 @@ app.MapGet("/trades/{user:guid}", async (Guid user, ExchangeDb db) => await db.T
 app.MapGet("/market", async (string? instrument,ExchangeDb db,TradingService svc) => {
     var symbol=instrument??"BTCUSDT";
     await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
-    var orders = await db.Orders.AsNoTracking().Where(x => x.InstrumentId==symbol && x.Remaining > 0 && (x.Status == "Open" || x.Status == "PartiallyFilled")).OrderBy(x => x.Sequence)
+    var orders = await svc.VisibleOrders().Where(x => x.InstrumentId==symbol).OrderBy(x => x.Sequence)
         .Select(x => new { x.Id, x.Sequence, x.Side, x.Price, Quantity = x.Remaining, x.CreatedAt }).ToListAsync();
     var recent = await db.Trades.AsNoTracking().Where(x=>x.InstrumentId==symbol).OrderByDescending(x => x.Sequence).Take(100).ToListAsync();
     var day = DateTime.UtcNow.AddHours(-24);
