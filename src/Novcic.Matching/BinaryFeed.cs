@@ -23,7 +23,18 @@ public sealed class BinaryFeed(IHttpClientFactory clients, IConfiguration config
     }
     public SpotPrint[] Stream => stream;
     public SpotPrint[] Recent => latest;
-    public SpotPrint[] Chart => chart;
+    public SpotPrint[] Chart
+    {
+        get
+        {
+            var snapshot = chart;
+            var trade = Trades.FirstOrDefault();
+            if (trade == null || snapshot.Length > 0 && trade.Time <= snapshot[^1].Time) return snapshot;
+            // A successful stream update is immediately visible even if REST is stalled.
+            return snapshot.Where(p => p.Time.Ticks / TimeSpan.TicksPerSecond < trade.Time.Ticks / TimeSpan.TicksPerSecond
+                && p.Time >= DateTime.UtcNow.AddMinutes(-6)).Append(trade).ToArray();
+        }
+    }
     public decimal Reserve { get; } = config.GetValue("BinaryReserve", 100000m);
 
     public static SpotPrint[] Parse(JsonElement json)
@@ -110,15 +121,14 @@ public sealed class BinaryFeed(IHttpClientFactory clients, IConfiguration config
             {
                 var url = (config["BybitUrl"] ?? "https://api.bybit.com") + "/v5/market/recent-trade?category=spot&symbol=BTCUSDT&limit=60";
                 var batch = Parse(await client.GetFromJsonAsync<JsonElement>(url, stop));
-                if (latest.Length > 0 && batch[0].Time < latest[0].Time) continue;
-                latest = batch;
-                chart = Trades.Concat(chart).Where(t => t.Time >= DateTime.UtcNow.AddMinutes(-6))
-                    .DistinctBy(t => t.Time.Ticks / TimeSpan.TicksPerSecond).OrderBy(t => t.Time).ToArray();
+                if (latest.Length == 0 || batch[0].Time >= latest[0].Time) latest = batch;
             }
             catch (Exception ex) when (!stop.IsCancellationRequested)
             {
                 log.LogWarning(ex, "Bybit spot feed unavailable");
             }
+            chart = Trades.Concat(chart).Where(t => t.Time >= DateTime.UtcNow.AddMinutes(-6))
+                .DistinctBy(t => t.Time.Ticks / TimeSpan.TicksPerSecond).OrderBy(t => t.Time).ToArray();
         }
     }
 }

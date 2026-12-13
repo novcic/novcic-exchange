@@ -17,7 +17,7 @@ public class ValuationWorker(IServiceScopeFactory scopes, ILogger<ValuationWorke
                 var hour = DateTime.UtcNow;
                 hour = hour.Date.AddHours(hour.Hour);
                 var users = await db.Users.AsNoTracking().Where(u => db.Wallets.Any(w => w.UserId == u.Id)
-                    && !db.Valuations.Any(v => v.UserId == u.Id && v.Time == hour)).Select(u => u.Id).ToListAsync(stop);
+                    && !db.Valuations.Any(v => v.UserId == u.Id && v.Time >= hour && v.Time < hour.AddHours(1))).Select(u => u.Id).ToListAsync(stop);
                 foreach (var user in users)
                 {
                     using var item = scopes.CreateScope();
@@ -25,7 +25,8 @@ public class ValuationWorker(IServiceScopeFactory scopes, ILogger<ValuationWorke
                     await using var tx = await store.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, stop);
                     var value = await item.ServiceProvider.GetRequiredService<TradingService>().ValueAccount(user);
                     if (value.Index == null) continue;
-                    value.Time = hour;
+                    // Store the observation instant. Never backdate a new user's first balance to the hour.
+                    if (value.Time >= hour.AddHours(1)) break;
                     store.Valuations.Add(value);
                     await store.SaveChangesAsync(stop);
                     await tx.CommitAsync(stop);

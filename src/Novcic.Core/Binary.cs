@@ -70,7 +70,7 @@ public partial class TradingService
         var due = await db.BinaryTickets.Where(x => x.SettledAt == null && x.ExpiresAt <= now).ToListAsync();
         foreach (var ticket in due)
         {
-            // Both sides of the boundary must occur in the same contiguous exchange response.
+            // Both sides must occur in one contiguous stream session or one REST response.
             var tick = newestFirst.Count > 0 && newestFirst[0].Time > ticket.ExpiresAt
                 ? newestFirst.FirstOrDefault(t => t.Time <= ticket.ExpiresAt) : null;
             if (tick == null && recent is { Count: > 0 } && recent[0].Time > ticket.ExpiresAt)

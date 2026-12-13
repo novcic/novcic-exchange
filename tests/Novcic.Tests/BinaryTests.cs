@@ -38,6 +38,25 @@ public partial class ProductTests
     }
 
     [Fact]
+    public async Task SeparateFeedWindowsCannotBridgeAnOutage()
+    {
+        var request = new BinaryRequest("Down", 10.01m);
+        await Cmd(alice, "binary", request, s => s.OpenBinary(alice, request, new("entry", DateTime.UtcNow, 100), 90));
+        await using var db = Db();
+        var ticket = await db.BinaryTickets.SingleAsync();
+        var svc = new TradingService(db);
+        var before = new SpotPrint("before", ticket.ExpiresAt.AddMilliseconds(-1), 99);
+        var after = new SpotPrint("after", ticket.ExpiresAt.AddMilliseconds(1), 101);
+        await svc.SettleBinary(ticket.ExpiresAt.AddSeconds(1), [after], [before]);
+        Assert.Null(ticket.Payout);
+        await svc.SettleBinary(ticket.ExpiresAt.AddSeconds(2), [after], [after, before]);
+        await db.SaveChangesAsync();
+        Assert.Equal(19.019m, ticket.Payout);
+        Assert.Equal(10009.009m, await Available(alice, "USDT"));
+        Assert.Equal(0, (await db.BinaryPools.SingleAsync()).Reserved);
+    }
+
+    [Fact]
     public async Task BinaryRefundAfterMissingHistory()
     {
         var request = new BinaryRequest("Up", 5);
