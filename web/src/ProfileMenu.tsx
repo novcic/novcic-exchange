@@ -19,7 +19,7 @@ export default function ProfileMenu({user}:{user:User}){
     onPointerEnter={e=>{if(e.pointerType==='mouse')setOpen(true);}}
     onPointerDown={e=>{pointer.current=e.pointerType;}}
     onClick={e=>{if(pointer.current==='touch'){e.preventDefault();setOpen(v=>!v);}}}><Avatar id={user.avatar}/></Link>
-   {open&&<div id="account-menu" className="profile-dropdown"><Link to="/profile" className="profile-card"><Avatar id={user.avatar}/><div><strong>{user.username}</strong><span>{user.email}</span></div></Link><nav aria-label="Account"><Link to="/api-access">My API keys</Link><Link to="/assets">My assets</Link><Link to="/portfolio">My portfolio</Link><Link to="/profile/security">Security</Link></nav><button className="profile-signout" onClick={()=>void logout().catch(e=>notify(e.message,true))}>Sign out</button></div>}
+   {open&&<div id="account-menu" className="profile-dropdown"><Link to="/profile" className="profile-card"><Avatar id={user.avatar}/><div><strong>{user.username}</strong><span>{user.email}</span></div></Link><nav aria-label="Account"><Link to="/api-access">My API keys</Link><Link to="/assets">My assets</Link><Link to="/analytics">Analytics</Link><Link to="/portfolio">My portfolio</Link><Link to="/profile/security">Security</Link></nav><button className="profile-signout" onClick={()=>void logout().catch(e=>notify(e.message,true))}>Sign out</button></div>}
   </div>
   <Link className="my-assets-link" to="/assets">My assets</Link>
  </>;

@@ -20,3 +20,11 @@
 [data-result=Winning]{background:linear-gradient(var(--surface-soft),white)}
 @media(prefers-reduced-motion:no-preference){.settled{animation:arrive .5s ease-out}@keyframes arrive{from{opacity:.1;transform:translateY(-5px)}}}
 @media(max-width:850px){.insight-grid{grid-template-columns:1fr;gap:0}.insights{padding:24px 12px}.insight-card{padding:15px}.header .primary-nav .header-nav-control{padding:0 7px!important;font-size:12px!important}.header .primary-nav>.trade-menu{padding-right:4px!important;margin-right:3px!important}.header .primary-nav{flex-wrap:wrap}}
+
+.insights .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.stats h2{margin:10px 0 0;overflow-wrap:anywhere}
+.insights .mix{background:#d7e6bd;border-radius:6px;overflow:hidden;margin:12px 0}
+.insights .mix div{height:14px;background:var(--primary)}
+.insights table{min-width:780px;width:100%;font-size:13px}
+.insights td,.insights th{padding:10px;text-align:left;border-bottom:1px solid var(--line)}
+.insights input[type=range]{accent-color:var(--primary)}
