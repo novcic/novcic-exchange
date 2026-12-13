@@ -1,6 +1,17 @@
 # Expanded platform implementation
 
-Branch: `master`. Existing `novcic` Compose project is preserved; expanded stack is `novcic-next` on port 8081 with a separate database and chain.
+## Dev review • 2026-12-13
+
+- The public demo and private load project run on nk.ax with separate credentials, volumes and networks. See [deployment operations](deploy/README.md). Two consecutive private bootstraps and compose activations kept the same chain manifest and running container IDs.
+- Rolling five-minute BTCUSDT predictions use a fresh Bybit spot trade, escrowed stake and a 90% sponsor reserve. Winning positions return 1.9 times stake. At expiry a continuous feed window must contain trades on both sides. Without evidence the stake is refunded after 15 minutes. Browser and ledger checks on the demo covered two wins, two losses and an outage refund on five 10 USDT entries. The pool ended at 100,002 USDT with no reservation. Export contained both final ticket references.
+- Account analytics uses repeatable-read projections, hourly observations and earlier ledger-derived quantities. Unpriced history and spot sales with unknown cost are excluded from measured returns. Pre-existing hourly snapshots retain their original bucket timestamps. New observations record capture time. CSV exports all matching ledger rows.
+- The two-actor scenario used real local-chain BTC and USDT deposits, wallet transfers, spot and derivative orders, lending and repayment, DCA, LP requests and HMAC scope/replay checks. A browser withdrawal of 7.123456 USDT reached the second account and both wallet deltas reconciled. Journal checks on each deployment found no unbalanced asset/reference group or negative wallet.
+- For a funded audit, run chain/platform-verify.mjs with EXCHANGE_URL set to the demo and NOVCIC_REMOTE_DEMO=1 using an authorized operator account. Then from web run Playwright with playwright.audit.config.ts and the corresponding BASE_URL. Keep generated actors private under artifacts. The audit combines real interactions with deterministic fixtures for chart, margin, position and layout boundaries. The legacy faucet UI targets a different stack. This is not exhaustive manual coverage of all market states.
+- [Documentation review](https://github.com/novcic/docs/pull/1) covers 56 contract operations and 85 schemas. Playwright expanded all 18 sidebar sections at 1440 and 390 px and visited all 161 entries. [Load test evidence](https://github.com/novcic/novcic-loadtest/pull/1) includes one backlog safety stop. The 100 orders/s setting was not sustained.
+
+## Earlier acceptance record
+
+Existing `novcic` Compose project is preserved; expanded stack is `novcic-next` on port 8081 with a separate database and chain.
 
 ## Acceptance matrix
 
