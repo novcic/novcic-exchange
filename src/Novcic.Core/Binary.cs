@@ -65,7 +65,7 @@ public partial class TradingService
     }
 
     // Called within the same transaction and advisory lock as all other financial commands.
-    public async Task SettleBinary(DateTime now, IReadOnlyList<SpotPrint> newestFirst)
+    public async Task SettleBinary(DateTime now, IReadOnlyList<SpotPrint> newestFirst, IReadOnlyList<SpotPrint>? recent = null)
     {
         var due = await db.BinaryTickets.Where(x => x.SettledAt == null && x.ExpiresAt <= now).ToListAsync();
         foreach (var ticket in due)
@@ -73,6 +73,8 @@ public partial class TradingService
             // Both sides of the boundary must occur in the same contiguous exchange response.
             var tick = newestFirst.Count > 0 && newestFirst[0].Time > ticket.ExpiresAt
                 ? newestFirst.FirstOrDefault(t => t.Time <= ticket.ExpiresAt) : null;
+            if (tick == null && recent is { Count: > 0 } && recent[0].Time > ticket.ExpiresAt)
+                tick = recent.FirstOrDefault(t => t.Time <= ticket.ExpiresAt);
             if (tick == null && now < ticket.ExpiresAt.AddMinutes(15)) continue;
             var pool = await db.BinaryPools.FindAsync(1) ?? throw new InvalidOperationException("Missing reserve");
             var refund = tick == null || tick.Price == ticket.Entry;

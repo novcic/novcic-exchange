@@ -31,6 +31,10 @@ builder.Services.AddHostedService<ProtectionWorker>();
 var key = builder.Configuration["InternalKey"] ?? throw new InvalidOperationException("InternalKey is required.");
 builder.Services.AddOpenTelemetry().WithMetrics(m => m
     .AddMeter("Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Http.Connections", "System.Runtime", "Novcic", "Npgsql")
+    .AddView("novcic_*_seconds", new ExplicitBucketHistogramConfiguration
+    {
+        Boundaries = [0.0001, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10]
+    })
     .AddPrometheusExporter());
 var app = builder.Build();
 app.UseOpenTelemetryPrometheusScrapingEndpoint();

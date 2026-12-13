@@ -1,3 +1,4 @@
+using System.Net.WebSockets;
 using System.Globalization;
 using System.Text.Json;
 using Novcic.Core;
@@ -8,7 +9,20 @@ public sealed class BinaryFeed(IHttpClientFactory clients, IConfiguration config
 {
     private volatile SpotPrint[] latest = [];
     private volatile SpotPrint[] chart = [];
-    public SpotPrint[] Trades => latest;
+    private volatile SpotPrint[] stream = [];
+    public SpotPrint[] Trades
+    {
+        get
+        {
+            var live = stream;
+            var recent = latest;
+            if (live.Length == 0) return recent;
+            if (recent.Length == 0 || live[0].Time >= recent[0].Time) return live;
+            return recent;
+        }
+    }
+    public SpotPrint[] Stream => stream;
+    public SpotPrint[] Recent => latest;
     public SpotPrint[] Chart => chart;
     public decimal Reserve { get; } = config.GetValue("BinaryReserve", 100000m);
 
@@ -30,7 +44,62 @@ public sealed class BinaryFeed(IHttpClientFactory clients, IConfiguration config
         return rows;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stop)
+    protected override Task ExecuteAsync(CancellationToken stop) => Task.WhenAll(Poll(stop), Subscribe(stop));
+
+    private async Task Subscribe(CancellationToken stop)
+    {
+        if (config["BybitUrl"] != null) return;
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                using var socket = new ClientWebSocket();
+                socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(15);
+                await socket.ConnectAsync(new Uri("wss://stream.bybit.com/v5/public/spot"), stop);
+                await socket.SendAsync("""{"op":"subscribe","args":["publicTrade.BTCUSDT"]}"""u8.ToArray(),
+                    WebSocketMessageType.Text, true, stop);
+                var buffer = new byte[1024 * 1024];
+                // A new connection starts a new evidence window. Never bridge a disconnected interval.
+                var history = new Queue<SpotPrint>();
+                while (socket.State == WebSocketState.Open)
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                    int length = 0;
+                    ValueWebSocketReceiveResult part;
+                    do
+                    {
+                        if (length == buffer.Length) throw new FormatException("Oversized trade update");
+                        part = await socket.ReceiveAsync(buffer.AsMemory(length), timeout.Token);
+                        if (part.MessageType != WebSocketMessageType.Text) throw new FormatException("Feed closed");
+                        length += part.Count;
+                    } while (!part.EndOfMessage);
+                    using var doc = JsonDocument.Parse(buffer.AsMemory(0, length));
+                    var root = doc.RootElement;
+                    if (!root.TryGetProperty("topic", out var topic) || topic.GetString() != "publicTrade.BTCUSDT") continue;
+                    foreach (var t in root.GetProperty("data").EnumerateArray())
+                    {
+                        var price = decimal.Parse(t.GetProperty("p").GetString()!, CultureInfo.InvariantCulture);
+                        var time = DateTimeOffset.FromUnixTimeMilliseconds(t.GetProperty("T").GetInt64()).UtcDateTime;
+                        var id = t.GetProperty("i").GetString();
+                        if (price <= 0 || string.IsNullOrEmpty(id) || t.GetProperty("s").GetString() != "BTCUSDT"
+                            || time > DateTime.UtcNow.AddSeconds(1)) throw new FormatException("Bad spot trade");
+                        history.Enqueue(new SpotPrint(id, time, price));
+                    }
+                    while (history.Count > 20000 || history.TryPeek(out var first) && first.Time < DateTime.UtcNow.AddSeconds(-45))
+                        history.Dequeue();
+                    stream = history.Reverse().OrderByDescending(t => t.Time).ToArray();
+                }
+            }
+            catch (Exception ex) when (!stop.IsCancellationRequested)
+            {
+                log.LogWarning(ex, "Reconnecting Bybit spot stream");
+                await Task.Delay(2000, stop);
+            }
+        }
+    }
+
+    private async Task Poll(CancellationToken stop)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         using var client = clients.CreateClient();
@@ -43,7 +112,7 @@ public sealed class BinaryFeed(IHttpClientFactory clients, IConfiguration config
                 var batch = Parse(await client.GetFromJsonAsync<JsonElement>(url, stop));
                 if (latest.Length > 0 && batch[0].Time < latest[0].Time) continue;
                 latest = batch;
-                chart = batch.Concat(chart).Where(t => t.Time >= DateTime.UtcNow.AddMinutes(-6))
+                chart = Trades.Concat(chart).Where(t => t.Time >= DateTime.UtcNow.AddMinutes(-6))
                     .DistinctBy(t => t.Time.Ticks / TimeSpan.TicksPerSecond).OrderBy(t => t.Time).ToArray();
             }
             catch (Exception ex) when (!stop.IsCancellationRequested)

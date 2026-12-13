@@ -15,7 +15,7 @@ public class LifecycleWorker(IServiceScopeFactory scopes, BinaryFeed feed, ILogg
     {
         using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1));
         while(await timer.WaitForNextTickAsync(stop))try {
-            await Run(s=>s.SettleBinary(DateTime.UtcNow, feed.Trades),stop);
+            await Run(s=>s.SettleBinary(DateTime.UtcNow, feed.Stream, feed.Recent),stop);
             await Run(s=>s.ProcessMarkets(),stop);
             try{await Run(s=>s.ProcessLiquidity(),stop);}catch(RuleException e){log.LogWarning("AMM cycle deferred: {Reason}",e.Message);}
             using var scope=scopes.CreateScope();var db=scope.ServiceProvider.GetRequiredService<ExchangeDb>();
