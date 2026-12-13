@@ -1,0 +1,30 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    mem_limit: 512m
+    command: ["--config.file=/etc/prometheus/prometheus.yml","--storage.tsdb.retention.time=7d","--storage.tsdb.retention.size=2GB"]
+    volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "metrics:/prometheus"]
+    ports: ["127.0.0.1:${PROM_PORT:-19090}:9090"]
+  host:
+    image: prom/node-exporter:v1.9.1
+    restart: unless-stopped
+    mem_limit: 128m
+    command: ["--path.rootfs=/host"]
+    volumes: ["/:/host:ro,rslave"]
+  grafana:
+    image: grafana/grafana:12.3.0
+    restart: unless-stopped
+    mem_limit: 512m
+    ports: ["127.0.0.1:${GRAFANA_PORT:-13000}:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?set private password}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./deploy/source.yaml:/etc/grafana/provisioning/datasources/novcic.yaml:ro
+      - ./deploy/provider.yaml:/etc/grafana/provisioning/dashboards/novcic.yaml:ro
+      - ./deploy/overview.json:/dashboards/overview.json:ro
+      - dashboards:/var/lib/grafana
+volumes:
+  metrics:
+  dashboards:

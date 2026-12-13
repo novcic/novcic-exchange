@@ -1,3 +1,4 @@
+using OpenTelemetry.Metrics;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +29,11 @@ builder.Services.AddHostedService<SettlementRecoveryWorker>();
 builder.Services.AddHostedService<LifecycleWorker>();
 builder.Services.AddHostedService<ProtectionWorker>();
 var key = builder.Configuration["InternalKey"] ?? throw new InvalidOperationException("InternalKey is required.");
+builder.Services.AddOpenTelemetry().WithMetrics(m => m
+    .AddMeter("Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Http.Connections", "System.Runtime", "Novcic", "Npgsql")
+    .AddPrometheusExporter());
 var app = builder.Build();
+app.UseOpenTelemetryPrometheusScrapingEndpoint();
 using (var scope = app.Services.CreateScope()) {
     var db=scope.ServiceProvider.GetRequiredService<ExchangeDb>();await db.Database.MigrateAsync();
     await using var tx=await db.Database.BeginTransactionAsync();await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(74001234)");

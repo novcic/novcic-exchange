@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: Novcic
+    type: file
+    options:
+      path: /dashboards

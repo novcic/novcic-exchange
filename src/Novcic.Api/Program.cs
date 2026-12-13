@@ -1,3 +1,4 @@
+using OpenTelemetry.Metrics;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -56,9 +57,13 @@ builder.Services.AddHttpClient("custody", c => {
 builder.Services.AddRateLimiter(o => {
     o.RejectionStatusCode = 429;
     o.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "local",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("LoadEnvironment", false) ? 1000 : 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
+builder.Services.AddOpenTelemetry().WithMetrics(m => m
+    .AddMeter("Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Http.Connections", "System.Runtime", "Novcic", "Npgsql")
+    .AddPrometheusExporter());
 var app = builder.Build();
+app.UseOpenTelemetryPrometheusScrapingEndpoint();
 app.Use(async (context, next) => {
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     if (context.Request.Method == "POST" && context.Request.Headers.Origin.FirstOrDefault() is string origin &&

@@ -80,6 +80,7 @@ services:
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Exchange: Host=db;Database=novcic;Username=novcic;Password=${DB_PASSWORD:-novcic-local-demo}
       InternalKey: ${INTERNAL_KEY}
+      LoadEnvironment: "${LOAD_FAUCET:-false}"
       JwtKey: ${JWT_KEY}
       CookieSecure: "${SECURE_COOKIE:-false}"
       MatchingUrl: http://matching:8080
