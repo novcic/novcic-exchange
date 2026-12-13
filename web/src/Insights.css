@@ -5,8 +5,9 @@
 .insight-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:18px}
 .insight-card{min-width:0;border:1px solid var(--border);background:var(--surface);border-radius:var(--radius-panel);padding:22px;margin-bottom:18px}
 .insight-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0;font-size:14px}
-.insight-row .button{flex:1}
-.insight-row .button:last-child{background:var(--negative)}
+.insights .insight-row>select,.insights .insight-row>input{width:auto;max-width:100%}
+.prediction-actions .button{flex:1}
+.prediction-actions .button:last-child{background:var(--negative)}
 .insights .pick{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--canvas)}
 .insights .pick[aria-pressed=true]{background:var(--surface-soft);border-color:var(--primary)}
 .insights input,.insights select{background:white;border:1px solid var(--border);border-radius:8px;min-height:42px;padding:8px;color:var(--text);max-width:100%}

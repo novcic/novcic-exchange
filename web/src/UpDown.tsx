@@ -15,7 +15,7 @@ function SpotChart({points, ticket, now}:{points:Point[];ticket?:Ticket;now:numb
   const start = ticket ? ms(ticket.openedAt)-30000 : now-300000;
   const end = ticket ? ms(ticket.expiresAt)+10000 : now+3000;
   const values = points.filter(p=>ms(p.time)>=start && ms(p.time)<=end);
-  if(!values.length) return <p>Waiting for Bybit spot trades…</p>;
+  if(!values.length) return <p>{ticket&&now>=ms(ticket.expiresAt)?'Checking the expiry price. If it cannot be verified within 15 minutes of expiry, your stake is refunded.':'Waiting for Bybit spot trades…'}</p>;
   const prices=values.map(p=>Number(p.price));
   if(ticket) prices.push(Number(ticket.entry));
   const low=Math.min(...prices), high=Math.max(...prices);
@@ -83,7 +83,7 @@ export default function UpDown(){
       <div className="insight-row"><span>Available</span><strong>{fmt(balance)}</strong></div>
       <div className="insight-row"><span>Win · 1.90× total</span><strong>{fmt(payout,3)}</strong></div>
       <div className="insight-row"><span>Maximum loss</span><strong>{valid?stake:'—'}</strong></div>
-      {user?<div className="insight-row">{['Up','Down'].map(d=><button key={d} className="button" disabled={stale||!valid||command.busy||D(balance).lt(stake)} onClick={()=>choose(d)}>{d==='Up'?'↑ Up':'↓ Down'}</button>)}</div>:<Link to="/login" className="button">Sign in to participate</Link>}
+      {user?<div className="insight-row prediction-actions">{['Up','Down'].map(d=><button key={d} className="button" disabled={stale||!valid||command.busy||D(balance).lt(stake)} onClick={()=>choose(d)}>{d==='Up'?'↑ Up':'↓ Down'}</button>)}</div>:<Link to="/login" className="button">Sign in to participate</Link>}
       {!valid&&<p>Enter 1–1,000 USDT, up to two decimals.</p>}
       {user&&valid&&D(balance).lt(stake)&&<Link to="/assets">Transfer USDT to Unified Trading</Link>}
       {command.error&&<p role="alert">{command.error}</p>}{command.canRetry&&<button onClick={command.retry}>Retry original request</button>}
@@ -92,7 +92,7 @@ export default function UpDown(){
       <button className="button" disabled={command.busy||stale} onClick={async()=>{if(await command.run('/binary',{direction,stake},'Position opened'))select('');choose('');}}>Confirm position</button></Modal>}
     {user&&<><section className="insight-card"><h2>Active positions</h2>
       {!book?.active.length&&<p>No active positions</p>}
-      {book?.active.map(t=><button className="insight-row pick" aria-pressed={t.id===ticket?.id} key={t.id} onClick={()=>select(t.id)}><strong>{t.direction} · {t.stake} USDT</strong><span>Entry {fmt(t.entry)}</span><span>Expires {t.expiresAt.slice(11,19)} UTC</span></button>)}</section>
+      {book?.active.map(t=><button className="insight-row pick" aria-pressed={t.id===ticket?.id} key={t.id} onClick={()=>select(t.id)}><strong>{t.direction} · {fmt(t.stake,2)} USDT</strong><span>Entry {fmt(t.entry)}</span><span>{now>=ms(t.expiresAt)?'Pending since':'Expires'} {t.expiresAt.slice(11,19)} UTC</span></button>)}</section>
       <section className="insight-card"><h2>Settled positions</h2>
       {!history?.history.length&&<p>No results yet</p>}
       {history?.history.map(t=><div className="insight-row settled" key={t.id}><span>{t.expiresAt.slice(0,19).replace('T',' ')} UTC · {t.direction}</span><span>{fmt(t.entry)} → {fmt(t.exit)}</span><strong>{t.status} · {D(t.payout??0).sub(t.stake).toString()} USDT net</strong></div>)}

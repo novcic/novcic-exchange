@@ -3,6 +3,12 @@ import {api,D,fmt} from './api';
 import './Insights.css';
 
 type Value={time:string;btc:string;usdt:string;index:string|null;equity:string|null;unrealized:string|null;earn:string|null;amm:string|null};
+type Series=keyof Value|'allocation';
+function btcShare(v:Value){
+  if(!v.index)return null;
+  const btc=D(v.btc).mul(v.index),total=btc.plus(v.usdt);
+  return total.gt(0)?btc.div(total).mul(100):null;
+}
 type Row={id:string;createdAt:string;asset:string;wallet:string;reason:string;availableDelta:string;lockedDelta:string;referenceId:string};
 type Outcome={time:string;product:string;instrument:string;net:string|null;seconds:string};
 type Data={current:Value;history:Value[];transactions:Row[];outcomes:Outcome[];fills:{time:string;instrument:string;fee:string;feeAsset:string;volume:string}[]};
@@ -23,18 +29,19 @@ function Trend({points}:{points:{time:string;value:string|null}[]}){
   const [hover,setHover]=useState<number>();
   const selected=points[hover??-1]??points.at(-1);
   if(!available.length)return <p>No verified points in this period.</p>;
-  return <><div className="insight-row"><strong>{selected&&fmt(selected.value,6)}</strong><span>{selected&&utc(selected.time)} UTC</span></div>
+  return <><div className="insight-row"><strong>{selected?.value==null?'—':fmt(selected.value,6)}</strong><span>{selected&&utc(selected.time)} UTC</span></div>
     <svg viewBox="0 0 640 155" className="spot-plot" role="img" aria-label="History in observation order">
       {[10,75,140].map(y=><path key={y} d={'M0 '+y+' H640'} stroke="var(--border)"/>)}
       <path stroke="currentColor" strokeWidth="2.5" fill="none" d={points.map((p,i)=>p.value===null?'':(i&&points[i-1].value!==null?'L':'M')+(4+632*i/Math.max(1,points.length-1))+' '+(high===low?75:140-130*(+p.value-low)/(high-low))).join(' ')}/>
-      {points.length===1&&<circle cx="4" cy="75" r="4" fill="currentColor"/>}
+      {points.map((p,i)=>p.value!==null&&(points[i-1]?.value==null&&points[i+1]?.value==null||p===selected)?
+        <circle key={i} cx={4+632*i/Math.max(1,points.length-1)} cy={high===low?75:140-130*(+p.value-low)/(high-low)} r="4" fill="currentColor"/>:null)}
     </svg><input aria-label="Inspect historical observation" type="range" min="0" max={points.length-1} value={hover??points.length-1} onChange={e=>setHover(+e.target.value)} style={{width:'100%'}}/>
     <small>Observation order · {points.length} records · Range {fmt(String(low),4)} to {fmt(String(high),4)}</small></>;
 }
 export default function Analytics(){
   const [from,start]=useState(date(29)),[to,end]=useState(date()),[data,setData]=useState<Data>(),[error,fail]=useState('');
   const [search,filter]=useState(''),[page,go]=useState(0),[product,pick]=useState('All'),[symbol,setSymbol]=useState('All');
-  const [series,plot]=useState<keyof Value>('equity'),[reload,tick]=useState(0);
+  const [series,plot]=useState<Series>('equity'),[reload,tick]=useState(0);
   useEffect(()=>{
     let live=true;
     fail('');setData(undefined);go(0);
@@ -48,8 +55,7 @@ export default function Analytics(){
   const trades=data?.fills.filter(f=>symbol==='All'||f.instrument===symbol)??[];
   const rows=data?.transactions.filter(t=>Object.values(t).join(' ').toLowerCase().includes(search.toLowerCase()))??[];
   const total=(reason:string,asset:string)=>sum((data?.transactions??[]).filter(t=>t.reason===reason&&t.asset===asset).map(t=>D(t.availableDelta).plus(t.lockedDelta).toString()));
-  const percentage=v?.index?D(v.btc).mul(v.index):null;
-  const allocation=percentage&&percentage.plus(v!.usdt).gt(0)?percentage.div(percentage.plus(v!.usdt)).mul(100):null;
+  const allocation=v?btcShare(v):null;
   let running=D(0),peak=D(0),drawdown=D(0);
   const results=outcomes.map(o=>{
     if(o.net===null)return {time:o.time,value:null};
@@ -66,9 +72,9 @@ export default function Analytics(){
     {error?<p role="alert">{error}</p>:!data||!v?<p>Loading account activity…</p>:<>
       <div className="stats">{[['Current equity',v.equity],['Open derivatives value / P&L',v.unrealized],['Lifetime Earn income',v.earn],['Lifetime AMM P&L',v.amm]].map(([title,value])=><section className="insight-card" key={title}><small>{title}</small><h2>{fmt(value)} USD</h2></section>)}</div>
       <div className="insight-grid"><section className="insight-card">
-        <div className="insight-row"><h2>Account history</h2><select aria-label="History series" value={series} onChange={e=>plot(e.target.value as keyof Value)}>
-          {Object.entries({equity:'Equity · USD',btc:'Wallet BTC',usdt:'Wallet USDT',earn:'Earn · USD',amm:'AMM · USD',unrealized:'Open derivatives · USD'}).map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></div>
-        <Trend key={series} points={data.history.map(h=>({time:h.time,value:h[series]}))}/>
+        <div className="insight-row"><h2>Account history</h2><select aria-label="History series" value={series} onChange={e=>plot(e.target.value as Series)}>
+          {Object.entries({equity:'Equity · USD',allocation:'BTC share · %',btc:'Wallet BTC',usdt:'Wallet USDT',earn:'Earn · USD',amm:'AMM · USD',unrealized:'Open derivatives · USD'}).map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></div>
+        <Trend key={series} points={data.history.map(h=>({time:h.time,value:series==='allocation'?btcShare(h)?.toString()??null:h[series]}))}/>
         <p>Wallet history includes reconstructed daily balances. Missing prices and unverified valuations appear as gaps.</p>
       </section><section className="insight-card"><h2>Spot wallets now</h2>
         <strong>{allocation?allocation.toFixed(1)+'% BTC':'No priced holdings'}</strong>

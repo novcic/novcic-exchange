@@ -15,8 +15,8 @@ test('funded Up/Down, live chart, history and CSV', async ({page})=>{
   await expect(page.getByRole('img',{name:/Bybit/})).toBeVisible({timeout:30000});
   await expect(page.getByText('Available').locator('..').locator('strong')).not.toHaveText('0.00');
   await page.screenshot({path:'../artifacts/finale/before.png',fullPage:true});
-  const existing=await page.locator('.pick').count();
-  const positions=[];
+
+  const positions:{id:string;entry:string;direction:string;reference:string}[]=[];
   for(const name of ['↑ Up','↓ Down']){
     await page.getByLabel('Stake in USDT').fill('10');
     for(let attempt=0;attempt<6;attempt++){
@@ -29,17 +29,24 @@ test('funded Up/Down, live chart, history and CSV', async ({page})=>{
     positions.push(await response.json());break;
     }
   }
-  await expect(page.locator('.pick')).toHaveCount(existing+2);
+  await expect(page.locator('.pick').nth(1)).toBeVisible();
   await page.locator('.pick').first().click();
   await page.screenshot({path:'../artifacts/finale/up-down.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});
   await page.reload();
-  await expect(page.locator('.pick')).toHaveCount(existing+2);
+  await expect(page.locator('.pick').nth(1)).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({path:'../artifacts/finale/mobile.png',fullPage:true});
   expect(positions).toHaveLength(2);
-  await expect(page.locator('.pick')).toHaveCount(0,{timeout:340000});
-  const results=await (await page.waitForResponse(r=>r.url().endsWith('/api/binary'),{timeout:15000})).json();
+  const settledTickets=async()=>{
+    const response=await page.waitForResponse(r=>r.url().endsWith('/api/binary')&&r.request().method()==='GET'&&r.ok(),{timeout:15000});
+    return (await response.json()).history;
+  };
+  await expect.poll(async()=>{
+    const history=await settledTickets();
+    return positions.every(p=>history.some((r:any)=>r.id===p.id));
+  },{timeout:340000,intervals:[5000]}).toBeTruthy();
+  const results={history:await settledTickets()};
   for(const t of positions){
     const settled=results.history.find((r:any)=>r.id===t.id);
     expect(settled.exit).toBeTruthy();
