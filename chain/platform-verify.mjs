@@ -11,9 +11,9 @@ async function request(actor,path,body,key=randomUUID()){
   const data=await response.json();if(!response.ok)throw Error(path+' '+response.status+' '+JSON.stringify(data));return data;
 }
 async function until(fn){for(let i=0;i<100;i++){if(await fn())return;await new Promise(r=>setTimeout(r,500));}throw Error('Timed out waiting for expected state');}
-async function fund(address,asset,amount){const result=await exec('docker',['compose','--env-file','.env.next','-f','compose.next.yaml','-p','novcic-next','exec','-T','custody','dotnet','Novcic.Custody.dll','--local-fund',address,asset,amount,randomUUID()],{timeout:65000});assert.match(result.stdout,/Funded/);}
+async function fund(address,asset,amount){assert.match(address,/^0x[0-9a-f]{40}$/i);const result=process.env.NOVCIC_REMOTE_DEMO==='1'?await exec('ssh',['-n','-o','BatchMode=yes','nk.ax','docker','exec','novcic-demo-custody-1','dotnet','Novcic.Custody.dll','--local-fund',address,asset,amount,randomUUID()],{timeout:65000}):await exec('docker',['compose','--env-file','.env.next','-f','compose.next.yaml','-p','novcic-next','exec','-T','custody','dotnet','Novcic.Custody.dll','--local-fund',address,asset,amount,randomUUID()],{timeout:65000});assert.match(result.stdout,/Funded/);}
 for(const role of ['maker','taker']){
-  const credentials={email:`${role}-${run}@example.com`,password:'PlatformVerification123!',country:'RS'};
+  const credentials={email:`${role}-${run}@example.com`,password:randomUUID()+'A9',country:'RS'};
   const auth=await request(null,'/auth/register',credentials);const actor={token:auth.accessToken,credentials,id:auth.user.id};actor.address=(await request(actor,'/custody/address',{})).address;actors.push(actor);
 }
 await Promise.all(actors.flatMap(a=>[fund(a.address,'BTC','1'),fund(a.address,'USDT','50000')]));
@@ -22,8 +22,9 @@ for(const a of actors){
   await request(a,'/transfer',{asset:'BTC',from:'Funding',to:'Unified Trading',amount:'1'});await request(a,'/transfer',{asset:'USDT',from:'Funding',to:'Unified Trading',amount:'45000'});
 }
 console.log('PASS concurrent local funding, both tokens, confirmed deposits and account transfers.');
+mkdirSync('artifacts',{recursive:true});writeFileSync('artifacts/platform-actors.json',JSON.stringify(actors.map(a=>a.credentials),null,2));
 const[a,b]=actors;
-async function order(actor,side,quantity,price,instrument='BTCUSDT',reduceOnly=false){return request(actor,'/orders',{side,type:price===null?'Market':'Limit',quantity,price,instrument,leverage:instrument==='BTCUSDT'?'1':'2',reduceOnly});}
+async function order(actor,side,quantity,price,instrument='BTCUSDT',reduceOnly=false){return request(actor,'/orders',{side,type:price===null?'Market':'Limit',quantity,price,instrument,reduceOnly});}
 await order(a,'Sell','0.02','77000');const spot=await order(b,'Buy','0.02',null);assert.equal(spot.status,'Filled');
 assert.ok(new Decimal((await request(a,'/market')).lastPrice).gt(0));assert.ok((await request(a,'/candles')).length);
 const products=await request(a,'/products');assert.equal(products.priceFresh,true);assert.ok(products.index.price);
@@ -60,7 +61,7 @@ function signed(path,body,{nonce=randomUUID(),timestamp=Date.now().toString(),id
 }
 const read=signed('/balances');assert.equal((await read()).status,200);assert.equal((await read()).status,401);
 assert.equal((await signed('/balances',undefined,{timestamp:'1'})()).status,401);
-assert.equal((await signed('/withdraw',{asset:'USDT',amount:'1',address:a.address})()).status,401);
+assert.equal((await signed('/withdraw',{asset:'USDT',amount:'1',address:a.address})()).status,403);
 const body={side:'Buy',type:'Limit',quantity:'0.000001',price:'1',instrument:'BTCUSDT'},idem=randomUUID();
 const first=await signed('/orders',body,{idem})();assert.equal(first.status,200);const placed=await first.json();
 const replay=await signed('/orders',body,{idem})();assert.equal((await replay.json()).id,placed.id);

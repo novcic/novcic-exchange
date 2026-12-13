@@ -60,8 +60,12 @@ public partial class TradingService
             if(pool.Shares==0)break;
             var unit=(pool.Cash+pool.Debt-pool.Reserves)/pool.Shares;
             if(unit<=0)continue;
-            var shares=Math.Min(supply.QueuedShares,Down(Math.Max(0,pool.Cash-pool.Reserves)/unit));
-            if(shares<=0)continue;var amount=Down(shares*unit);var id=Guid.NewGuid();
+            // Avoid rounding a fully funded final redemption down by one share atom.
+            var available = Math.Max(0, pool.Cash - pool.Reserves);
+            var shares = pool.Debt == 0 ? supply.QueuedShares : Math.Min(supply.QueuedShares, Down(available / unit));
+            if (shares <= 0) continue;
+            var amount = shares == pool.Shares && pool.Debt == 0 ? available : Down(shares * unit);
+            var id = Guid.NewGuid();
             Move(await Wallet(supply.UserId,pool.Asset),amount,0,"Earn redemption",id);SystemPost("earn:cash",pool.Asset,-amount,id);
             pool.Cash-=amount;pool.Shares-=shares;supply.Shares-=shares;supply.QueuedShares-=shares;
         }
