@@ -23,7 +23,7 @@
     "src/Novcic.Core/Candles.cs": "0f4631326dc5ac1bc4b3073c6a46f3f6d559bf11936d3b66d1baa5eee0b4f20a",
     "src/Novcic.Core/Derivatives.cs": "9209dfe3e25846ecde195116d20e53ae0415bb5c7c642619e6a1cf6a5ab4c877",
     "src/Novcic.Core/DesignFactory.cs": "8a4b59fdf29e96ed176891ff51188ac04d01f51cf1b06124a76321d98518d2f6",
-    "src/Novcic.Core/Investing.cs": "30deb31d94af588bce4992e2e86f2f27d18eabe58c5d754555c55fc25e4f66d0",
+    "src/Novcic.Core/Investing.cs": "7f04496b01211e6ab80acd4909fec27e976be83b4577bfd27fa016f676884eb5",
     "src/Novcic.Core/LiquidityEngine.cs": "558d3bf698c5e66d82f72744ae82416329c4e60971b2f9433112379b34dc5b39",
     "src/Novcic.Core/LiquidityPerformance.cs": "b61bd7fe749ed09b34197622ecf8c3959444a492e7e9fe60a93757691f8b2d9f",
     "src/Novcic.Core/LiquidityReporting.cs": "a892164de86e985b034098f5fb852dad1daa068aa25aa1208f02e14f9f7c32a2",
