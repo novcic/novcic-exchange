@@ -10,7 +10,7 @@ const state=resolve(root,'chain/state'); mkdirSync(state,{recursive:true});
 const manifestPath=resolve(state,'deployment.json'), envPath=resolve(root,'.env.next');
 // Anvil's published local-development key. Never used for an external network.
 const treasury='0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
-const compose=(...args)=>execFileSync('docker',['compose','--env-file',envPath,'-f','compose.next.yaml','-p',process.env.NOVCIC_PROJECT||'novcic-next',...args],{cwd:root,stdio:'inherit'});
+const compose=(...args)=>execFileSync('docker',['compose','--env-file',envPath,'-f','compose.next.yaml',...(process.env.NOVCIC_RUNTIME==='1'?['-f','deploy/runtime.yaml']:[]),'-p',process.env.NOVCIC_PROJECT||'novcic-next',...args],{cwd:root,stdio:'inherit'});
 const mode=process.argv[2] ?? 'setup';
 if(mode==='reset') {
   if(!process.argv.includes('--confirm-reset-next')) throw Error('Reset requires --confirm-reset-next; only the novcic-next project is reset.');
@@ -18,8 +18,16 @@ if(mode==='reset') {
   if(existsSync(manifestPath)) writeFileSync(manifestPath+'.previous',readFileSync(manifestPath));
 }
 let env=existsSync(envPath)?readFileSync(envPath,'utf8'):'';
+if(mode==='bootstrap' && process.env.NOVCIC_RUNTIME==='1' && env && !/^DB_PASSWORD=.+$/m.test(env))
+  throw Error('Restore the existing deployment DB password before running bootstrap.');
 if(!env) {
   env=`CHAIN_GENERATION=${randomUUID()}\nCUSTODY_KEY=${randomBytes(32).toString('base64')}\nINTERNAL_KEY=${randomBytes(32).toString('hex')}\nJWT_KEY=${randomBytes(48).toString('hex')}\nTREASURY_KEY=${treasury}\n`;
+  if(mode==='bootstrap' && process.env.NOVCIC_RUNTIME==='1'){
+    for(const key of ['DB_PASSWORD','WEB_PORT','RPC_PORT','DB_PORT','SECURE_COOKIE','LOAD_FAUCET','IMAGE_PREFIX','PROM_PORT','GRAFANA_PORT','GRAFANA_PASSWORD']){
+      if(!process.env[key])throw Error('Missing '+key);
+      env+=key+'='+process.env[key]+'\n';
+    }
+  }
   writeFileSync(envPath,env,{mode:0o600});
 }
 else if(mode==='reset'){
