@@ -10,7 +10,7 @@ const state=resolve(root,'chain/state'); mkdirSync(state,{recursive:true});
 const manifestPath=resolve(state,'deployment.json'), envPath=resolve(root,'.env.next');
 // Anvil's published local-development key. Never used for an external network.
 const treasury='0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
-const compose=(...args)=>execFileSync('docker',['compose','--env-file',envPath,'-f','compose.next.yaml','-p','novcic-next',...args],{cwd:root,stdio:'inherit'});
+const compose=(...args)=>execFileSync('docker',['compose','--env-file',envPath,'-f','compose.next.yaml','-p',process.env.NOVCIC_PROJECT||'novcic-next',...args],{cwd:root,stdio:'inherit'});
 const mode=process.argv[2] ?? 'setup';
 if(mode==='reset') {
   if(!process.argv.includes('--confirm-reset-next')) throw Error('Reset requires --confirm-reset-next; only the novcic-next project is reset.');
@@ -38,7 +38,7 @@ if(!/^CHAIN_GENESIS_TIMESTAMP=/m.test(env)) {
     const previous=JSON.parse(readFileSync(manifestPath,'utf8'));
     timestamp=previous.genesisTimestamp;
     if(timestamp===undefined) {
-      const response=await fetch('http://127.0.0.1:8545',{method:'POST',headers:{'Content-Type':'application/json'},
+      const response=await fetch('http://127.0.0.1:'+(process.env.RPC_PORT||8545),{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_getBlockByNumber',params:['0x0',false]}),signal:AbortSignal.timeout(5000)});
       const block=(await response.json()).result;
       if(block?.hash!==previous.genesisHash) throw Error('Existing genesis differs from the manifest. Restore and audit saved state before setup; do not reset.');
@@ -50,7 +50,7 @@ if(!/^CHAIN_GENESIS_TIMESTAMP=/m.test(env)) {
   writeFileSync(envPath,env,{mode:0o600});
 }
 compose('up','-d','chain','db');
-const provider=new JsonRpcProvider('http://127.0.0.1:8545',31337,{staticNetwork:true});
+const provider=new JsonRpcProvider('http://127.0.0.1:'+(process.env.RPC_PORT||8545),31337,{staticNetwork:true});
 let ready=false;
 for(let i=0;i<60;i++){try{await provider.getBlockNumber();ready=true;break;}catch{await new Promise(r=>setTimeout(r,500));}}
 if(!ready) throw Error('Local chain did not start.');
@@ -80,7 +80,7 @@ if(manifest){
 for(const [asset,t] of Object.entries(manifest.tokens)) env=env.replace(new RegExp(`^${asset}_CONTRACT=.*\\n?`,'m'),'')+`${asset}_CONTRACT=${t.address}\n`;
 writeFileSync(envPath,env,{mode:0o600});
 compose('exec','-T','chain','sh','-c','test -w /state && test -s /state/anvil.json');
-if(mode==='fund') {
+if(mode==='bootstrap'){ console.log('Storage ready'); } else if(mode==='fund') {
   const [address,asset,amount]=process.argv.slice(3); if(!manifest.tokens[asset]) throw Error('Usage: node chain/setup.mjs fund ADDRESS BTC|USDT AMOUNT');
   compose('exec','-T','custody','dotnet','Novcic.Custody.dll','--local-fund',address,asset,amount,process.argv[6]||randomUUID());
 } else { compose('up','-d','--build'); console.log('Novčić is available at http://localhost:8081'); }
