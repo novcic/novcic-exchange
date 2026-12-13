@@ -9,3 +9,38 @@ for(const width of [390,1440])test('public prediction screen '+width,async({page
   await expect(page.getByText('190.000',{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 });
+test('a selected prediction changes color, ties and locks on stale prices',async({page})=>{
+  let price='50010',age=0;
+  const openedAt=new Date(Date.now()-10000),expiresAt=new Date(+openedAt+300000);
+  const tickets=['Up','Down'].map(direction=>({id:direction,direction,stake:'10',entry:'50000',openedAt,expiresAt}));
+  await page.route('**/api/**',route=>{
+    const path=new URL(route.request().url()).pathname;
+    const routes:Record<string,unknown>={
+      '/api/auth/refresh':{accessToken:'fixture',user:{id:'fixture-user',email:'test@example.com',country:'RS'}},
+      '/api/binary/market':{serverTime:new Date(),points:[{time:openedAt,price:'50000'},{time:new Date(Date.now()-age),price}]},
+      '/api/binary':{active:tickets,history:[],next:null},
+      '/api/balances':[{asset:'USDT',kind:'Unified Trading',available:'25'}]
+    };
+    return route.fulfill({json:routes[path]??{}});
+  });
+  await page.goto('/up-down');
+  const chart=page.getByRole('img',{name:/Bybit/});
+  await expect(chart).toHaveCSS('color','rgb(23, 105, 64)');
+  await expect(page.getByText('Winning',{exact:true})).toBeVisible();
+  await page.locator('.pick').filter({hasText:'Down'}).click();
+  await expect(chart).toHaveCSS('color','rgb(168, 62, 66)');
+  await expect(page.getByText('Losing',{exact:true})).toBeVisible();
+  price='50000';
+  await expect(page.getByText('Tied',{exact:true})).toBeVisible();
+  const up=page.getByRole('button',{name:'↑ Up'});
+  for(const stake of ['0.99','1.001','1001','26']){
+    await page.getByLabel('Stake in USDT').fill(stake);
+    await expect(up).toBeDisabled();
+  }
+  await page.getByLabel('Stake in USDT').fill('10.01');
+  await expect(page.getByText('19.019',{exact:true})).toBeVisible();
+  await expect(up).toBeEnabled();
+  age=7000;
+  await expect(page.getByText('Waiting for fresh prices')).toBeVisible();
+  await expect(up).toBeDisabled();
+});

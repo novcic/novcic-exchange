@@ -41,3 +41,25 @@ test('profiles, unique names, scoped HMAC keys and immediate security revocation
  await page.getByRole('link',{name:'My profile',exact:true}).click();await expect(page.getByLabel('Username',{exact:true})).toHaveValue(username);await expect(page.getByLabel('Date of birth')).toHaveValue('1995-06-12');
  await page.setViewportSize({width:390,height:844});await page.getByRole('heading',{name:'My account'}).click();await page.getByRole('link',{name:'My profile',exact:true}).focus();await expect(page.locator('.profile-dropdown')).toBeVisible();await page.keyboard.press('Escape');await expect(page.locator('.profile-dropdown')).toHaveCount(0);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
+
+test('Up/Down key scope and analytics privacy',async({request})=>{
+ const email='permissions-'+randomUUID()+'@example.com';
+ const login=await request.post('/api/auth/register',{data:{email,password,country:'RS'}});
+ expect(login.ok()).toBeTruthy();
+ const auth={Authorization:'Bearer '+(await login.json()).accessToken};
+ async function signed(key:{id:string;secret:string},method:string,path:string,data?:unknown){const timestamp=String(Date.now()),nonce=randomUUID(),intent=randomUUID(),body=data===undefined?'':JSON.stringify(data);const signature=createHmac('sha256',key.secret).update([timestamp,nonce,method,path,intent,body].join('\n')).digest('hex');return request.fetch(path,{method,headers:{'X-Api-Key':key.id,'X-Api-Timestamp':timestamp,'X-Api-Nonce':nonce,'X-Api-Signature':signature,'Idempotency-Key':intent,'Content-Type':'application/json'},...(body?{data:body}:{})});}
+ for(const [product,scope] of [['Spot','Trade'],['Binary','Read'],['Binary','Trade']]){
+  const created=await request.post('/api/keys',{headers:auth,data:{name:scope+' '+product,scope,products:[product]}});
+  expect(created.ok()).toBeTruthy();
+  const key=await created.json();
+  try{
+   expect((await signed(key,'GET','/api/binary')).status()).toBe(product==='Binary'?200:403);
+   // An invalid stake distinguishes authorization from business validation without spending.
+   const response=await signed(key,'POST','/api/binary',{direction:'Up',stake:'0'});
+   expect(response.status()).toBe(product==='Binary'&&scope==='Trade'?400:403);
+   expect((await signed(key,'GET','/api/analytics')).status()).toBe(403);
+  }finally{
+   expect((await request.post('/api/keys/'+key.id+'/revoke',{headers:auth,data:{}})).ok()).toBeTruthy();
+  }
+ }
+});

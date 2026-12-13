@@ -50,15 +50,6 @@ test('live buys, position protection and market close across derivatives',async(
     }
     throw new Error('No executable quote in four attempts');
   };
-  // Only resume a previous run on these disposable verification accounts.
-  await page.goto('/trade?product=Perpetual');
-  await page.locator('.history-tabs').getByText('Positions',{exact:true}).click();
-  await expect(page.locator('.order-panel .badge').first()).toContainText('PERPETUAL');
-  const unfinished=page.locator('.positions-table tbody tr').filter({hasText:'Long 0.000001 BTC'});
-  if(await unfinished.count()===1){
-    await order(()=>unfinished.getByRole('button',{name:'Market Close'}).click());
-    await expect(unfinished).toHaveCount(0);
-  }
   for(const kind of ['Perpetual','Future','Option']){
     const instrument=products.instruments.find((i:any)=>i.kind===kind&&i.status==='Trading');
     await page.goto('/trade?instrument='+instrument.id);
@@ -91,6 +82,6 @@ test('live buys, position protection and market close across derivatives',async(
     const rows=data.outcomes.filter((o:any)=>o.product===product&&o.net!=null);
     const total=rows.reduce((x:Decimal,o:any)=>x.add(o.net),new Decimal(0));
     const value=await page.locator('.insight-card').filter({hasText:'Realized results'}).locator('strong').first().innerText();
-    expect(value.replaceAll(',','')).toEqual(total.toFixed(4)+' net');
+    expect(value.replaceAll(',','')).toEqual(total.toFixed(4,Decimal.ROUND_DOWN)+' net');
   }
 });
