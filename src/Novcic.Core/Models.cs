@@ -192,8 +192,10 @@ public class ExchangeDb(DbContextOptions<ExchangeDb> options) : DbContext(option
     public DbSet<SettlementReference> SettlementReferences => Set<SettlementReference>();
     public DbSet<BinaryTicket> BinaryTickets => Set<BinaryTicket>();
     public DbSet<BinaryPool> BinaryPools => Set<BinaryPool>();
+    public DbSet<Valuation> Valuations => Set<Valuation>();
     protected override void OnModelCreating(ModelBuilder m)
     {
+        m.Entity<Valuation>().ToTable("Valuations", "exchange").HasKey(v => new { v.UserId, v.Time });
         m.Entity<BinaryTicket>().ToTable("BinaryTickets", "exchange").HasIndex(x => new { x.UserId, x.Id });
         m.Entity<BinaryTicket>().HasIndex(x => new { x.SettledAt, x.ExpiresAt });
         m.Entity<BinaryPool>().ToTable("BinaryPools", "exchange", t => t.HasCheckConstraint("binary_backed", "\"Cash\">=\"Reserved\" AND \"Reserved\">=0"));

@@ -21,6 +21,7 @@ builder.Services.AddScoped<TradingService>();
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<BinaryFeed>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<BinaryFeed>());
+builder.Services.AddHostedService<ValuationWorker>();
 builder.Services.AddHostedService<IndexWorker>();
 builder.Services.AddHostedService<OptionReferenceWorker>();
 builder.Services.AddHostedService<SettlementRecoveryWorker>();
@@ -117,5 +118,6 @@ app.MapGet("/binary/{user:guid}", async (Guid user, ExchangeDb db, long? before)
 app.MapPost("/binary/{user:guid}", async (Guid user, BinaryRequest body, HttpRequest req, TradingService svc, BinaryFeed feed) =>
     Results.Content(await svc.Command(user, req.Headers["Idempotency-Key"].ToString(), "binary", body,
         () => svc.OpenBinary(user, body, feed.Trades.FirstOrDefault(), feed.Reserve)), "application/json"));
+app.MapGet("/analytics/{user:guid}", (Guid user, DateOnly? from, DateOnly? to, TradingService svc) => svc.Insights(user, from, to));
 app.MapProducts();
 app.Run();

@@ -101,6 +101,7 @@ app.MapHub<MarketHub>("/hubs/market");
 app.MapGet("/api/binary/market", (HttpContext ctx, IHttpClientFactory f) => Proxy(ctx, f, "/binary/market"));
 app.MapGet("/api/binary", (HttpContext ctx, IHttpClientFactory f) => Proxy(ctx, f, $"/binary/{UserId(ctx)}"+ctx.Request.QueryString)).RequireAuthorization();
 app.MapPost("/api/binary", (HttpContext ctx, IHttpClientFactory f) => Proxy(ctx, f, $"/binary/{UserId(ctx)}")).RequireAuthorization();
+app.MapGet("/api/analytics", (HttpContext ctx, IHttpClientFactory f) => Proxy(ctx, f, $"/analytics/{UserId(ctx)}"+ctx.Request.QueryString)).RequireAuthorization();
 app.MapApiKeys();
 app.MapProfiles();
 app.Run();
