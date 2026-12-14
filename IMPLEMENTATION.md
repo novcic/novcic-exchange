@@ -1,6 +1,27 @@
 # Expanded platform implementation
 
-Branch: `master`. Existing `novcic` Compose project is preserved; expanded stack is `novcic-next` on port 8081 with a separate database and chain.
+## Homepage refresh • 2026-12-13
+
+The homepage now introduces Bitcoin trading with the Meadow palette, a local landscape illustration and the existing Bitcoin asset. Visitors can create an account or open the BTC/USDT market. Signed-in traders can open trading or analytics directly. Product links open Up/Down, Recurring buys and Earn. The footer links to Trading rules and Guides. Following a link to a different page starts at the top, keeping the destination heading in view on phones. Tab changes within a page preserve scroll position.
+
+The production build, ESLint, contract checks and all nine local release browser tests passed. Homepage checks cover both session states, image loading, links, horizontal overflow and the selected Recurring buys tab. Visual review included 320, 390, 843, 1001, 1366, 1440 and 2048 pixel widths. The local browser suite uses fixtures for session and investment data.
+
+The deployed build passed all nine release checks. A signed-in test account opened spot, analytics and recurring buys. A returning browser reused a pre-release HTML document. The web server now revalidates the SPA entry point while keeping static asset caching unchanged. An isolated nginx check covered the root, direct index, account, investment and trading routes, the illustration and the JavaScript bundle. A matching ETag returned HTTP 304, and the existing security headers remained present. The mobile theme color now follows the Meadow canvas.
+
+## Dev review • 2026-12-13
+
+- The public demo and private load project run on nk.ax with separate credentials, volumes and networks. See [deployment operations](deploy/README.md). Two consecutive private bootstraps and compose activations kept the same chain manifest and running container IDs.
+- Rolling five-minute BTCUSDT predictions use a fresh Bybit spot trade, escrowed stake and a 90% sponsor reserve. Winning positions return 1.9 times stake. At expiry a continuous feed window must contain trades on both sides. Without evidence the stake is refunded after 15 minutes. Browser and ledger checks on the demo covered two wins, two losses and an outage refund on five 10 USDT entries. The pool ended at 100,002 USDT with no reservation. Export contained both final ticket references.
+- Account analytics uses repeatable-read projections, hourly observations and earlier ledger-derived quantities. Unpriced history and spot sales with unknown cost are excluded from measured returns. Pre-existing hourly snapshots retain their original bucket timestamps. New observations record capture time. CSV exports all matching ledger rows.
+- The two-actor scenario used real local-chain BTC and USDT deposits, wallet transfers, spot and derivative orders, lending and repayment, DCA, LP requests and HMAC scope/replay checks. A browser withdrawal of 7.123456 USDT reached the second account and both wallet deltas reconciled. Journal checks on each deployment found no unbalanced asset/reference group or negative wallet.
+- For a funded audit, run chain/platform-verify.mjs with EXCHANGE_URL set to the demo and NOVCIC_REMOTE_DEMO=1 using an authorized operator account. Then from web run Playwright with playwright.audit.config.ts and the corresponding BASE_URL. Keep generated actors private under artifacts. The audit combines real interactions with deterministic fixtures for chart, margin, position and layout boundaries. The legacy faucet UI targets a different stack. This is not exhaustive manual coverage of all market states.
+- The 250-level hosted book exposed a latency problem missed by smaller fixtures. Repeated per-level database work took longer than the three-second quote lifetime. Derivative levels now stage under the writer lock with a post-only check and one save per side, followed by an atomic collateral check. Public books and tickers exclude expired quotes. All 185 backend tests passed after this change.
+- The combined Playwright run passed 52 scenarios. Additional funded browser checks exercised LP redemption and pending contribution cancellation, leverage changes, order amendment, cancel-all, a spot sale with independent basis calculation, loan collateral and repayment, and actual fills and market closes on perpetual, future and option books. The first post-fix sample had 250 levels with a maximum quote age of 0.69 seconds. A display assertion originally rounded to nearest while the shared formatter truncates. The corrected check passed for all five product filters. Separate HMAC checks confirmed that Spot-only keys cannot access tickets, Read cannot open tickets, and analytics requires a browser session.
+- [Documentation review](https://github.com/novcic/docs/pull/1) covers 56 contract operations and 85 schemas. Playwright expanded all 18 sidebar sections at 1440 and 390 px and visited all 161 entries. [Load test evidence](https://github.com/novcic/novcic-loadtest/pull/1) includes one backlog safety stop. The 100 orders/s setting was not sustained.
+
+## Earlier acceptance record
+
+Existing `novcic` Compose project is preserved; expanded stack is `novcic-next` on port 8081 with a separate database and chain.
 
 ## Acceptance matrix
 

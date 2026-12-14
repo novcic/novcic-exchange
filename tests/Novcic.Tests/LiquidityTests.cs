@@ -68,6 +68,7 @@ public partial class ProductTests
     {
         var r=new QueueDeposit(0.1m,5000);await Cmd(alice,"liquidity-deposit",r,s=>s.QueueLiquidity(alice,r));await Cycle();
         await using(var db=Db())await db.Orders.Where(o=>o.UserId==TradingService.AmmAccount).ExecuteUpdateAsync(s=>s.SetProperty(o=>o.CreatedAt,DateTime.UtcNow.AddMinutes(-1)).SetProperty(o=>o.QuoteValidatedAt,DateTime.UtcNow.AddMinutes(-1)));
+        await using(var db=Db())Assert.False(await new TradingService(db).VisibleOrders().AnyAsync());
         await Assert.ThrowsAsync<RuleException>(()=>Order(bob,"Buy",0.001m,null,"BTCUSDT"));await Conserve();
     }
     [Fact] public async Task UnbalancedDepositWaitsAndCancellationReturnsEscrow()

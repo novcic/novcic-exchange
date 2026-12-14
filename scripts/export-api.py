@@ -76,16 +76,16 @@ def field(t,n):
 def ref(n):return {'$ref':'#/components/schemas/'+n}
 def arr(n):return {'type':'array','items':ref(n)}
 def obj(n,p):schemas[n]={'type':'object','properties':p,'required':list(p)};return ref(n)
-for name in ['Models.cs','Products.cs','ApiCredential.cs','PositionProtection.cs']:
+for name in ['Models.cs','Products.cs','ApiCredential.cs','PositionProtection.cs','Binary.cs','Analytics.cs']:
     source=(ROOT/'src/Novcic.Core'/name).read_text(encoding='utf-8')
     for match in re.finditer(r'public class (\w+)\s*\n\{(.*?)\n\}',source,re.S):
         cls,body=match.groups();props={}
-        if cls not in ['Wallet','Order','Trade','LedgerEntry','Instrument','Position','RiskEvent','IndexSample','LendingPool','Supply','Loan','LiquidityShare','DcaSchedule','LiquidityOperation','PositionProtection']:continue
+        if cls not in ['Wallet','Order','Trade','LedgerEntry','Instrument','Position','RiskEvent','IndexSample','LendingPool','Supply','Loan','LiquidityShare','DcaSchedule','LiquidityOperation','PositionProtection','BinaryTicket','Valuation']:continue
         for t,n in re.findall(r'public (\w+\??) (\w+) \{ get; set; \}',body):props[n[0].lower()+n[1:]]=field(t,n[0].lower()+n[1:])
         obj(cls,props)
 for t,n in [('string','symbol'),('string','baseAsset'),('string','quoteAsset')]:schemas['Instrument']['properties'][n]=field(t,n)
 schemas['Instrument']['properties']['status']['description']='Trading, AwaitingSettlement, or Settled. Expired instruments cannot trade; AwaitingSettlement preserves positions and collateral while historical recovery retries.'
-for file in ['Models.cs','Investing.cs','LiquidityEngine.cs','Derivatives.cs','TradingControls.cs','PositionProtection.cs','PnlHistory.cs','AccountBalances.cs','LiquidityReporting.cs','LiquidityPerformance.cs']:
+for file in ['Models.cs','Investing.cs','LiquidityEngine.cs','Derivatives.cs','TradingControls.cs','PositionProtection.cs','PnlHistory.cs','AccountBalances.cs','LiquidityReporting.cs','LiquidityPerformance.cs','Binary.cs','Analytics.cs']:
     for cls,args in re.findall(r'public record (\w+)\(([^;{}]+)\)\s*[;{]',(ROOT/'src/Novcic.Core'/file).read_text(encoding='utf-8')):
         props={};required=[]
         for item in args.split(','):
@@ -130,7 +130,7 @@ obj('IdRequest',fields({'id':'Guid'}));obj('CreateKey',fields({'name':'string','
 obj('ApiKey',fields({'id':'Guid','name':'string','scope':'string','createdAt':'DateTime','expiresAt':'DateTime','revoked':'bool'}))
 obj('NewApiKey',fields({'id':'Guid','secret':'string','scope':'string','expiresAt':'DateTime'}))
 for cls in ['CreateKey','ApiKey','NewApiKey']:
-    schemas[cls]['properties']['products']={'type':'array','items':{'type':'string','enum':['Spot','Perpetual','Future','Option']},'minItems':1,'uniqueItems':True,'description':'Product permissions. Omitted on creation defaults to Spot.'}
+    schemas[cls]['properties']['products']={'type':'array','items':{'type':'string','enum':['Spot','Perpetual','Future','Option','Binary']},'minItems':1,'uniqueItems':True,'description':'Product permissions. Omitted on creation defaults to Spot.'}
     if cls!='CreateKey':schemas[cls]['required'].append('products')
 obj('DepthLevel',fields({'price':'decimal','quantity':'decimal','total':'decimal'}))
 obj('PublicTrade',fields({'id':'Guid','price':'decimal','quantity':'decimal','takerSide':'string','createdAt':'DateTime'}))
@@ -241,7 +241,7 @@ ep('POST','custody/address','Deposit address','custody','JWT','Empty','Address',
 ep('GET','custody/history','Deposit and withdrawal history','custody','Read',None,'ChainTransfer[]','Latest 100 deposits and withdrawals. Private signing keys, raw transactions and internal sweep/gas jobs are excluded. Poll this endpoint for finality.')
 ep('POST','withdraw','Request withdrawal','custody','JWT','WithdrawalRequest','Withdrawal','Debits Funding atomically and queues signing/broadcast. BTC supports eight decimals; USDT six. Destination must be a nonzero 0x address with 40 hexadecimal digits. Final status appears in custody/history.',{'asset':'USDT','address':'0x1111111111111111111111111111111111111111','amount':'10.000000'})
 ep('GET','keys','List API keys','keys','JWT',None,'ApiKey[]','Lists key metadata including expired/revoked keys. Secrets are never returned here. Signed API keys cannot manage keys.')
-ep('POST','keys','Create API key','keys','JWT','CreateKey','NewApiKey','Name is required, maximum 60 characters. Scope is Read (Read-Only) or Trade (Read-Write). products selects Spot, Perpetual, Future and/or Option; omitted defaults to Spot. Permissions are immutable. Maximum ten unexpired active keys. Expiry is 90 days. Store secret from this one response; a retry creates another key.',{'name':'Trading integration','scope':'Trade'})
+ep('POST','keys','Create API key','keys','JWT','CreateKey','NewApiKey','Name is required, maximum 60 characters. Scope is Read (Read-Only) or Trade (Read-Write). products selects Spot, Perpetual, Future, Option and/or Binary; omitted defaults to Spot. Permissions are immutable. Maximum ten unexpired active keys. Expiry is 90 days. Store secret from this one response; a retry creates another key.',{'name':'Trading integration','scope':'Trade'})
 ep('POST','keys/{id}/revoke','Revoke API key','keys','JWT','Empty','Message','Revokes a key owned by the session account. Returns success even when no matching owned key exists. Naturally idempotent.',{})
 ep('POST','supply','Subscribe to Earn','earn','JWT','SupplyRequest','Supply','Moves Unified Trading funds to the lending pool and issues shares at the current pool unit value. Interest accrues before subscription.',{'asset':'USDT','amount':'100.00000000'})
 ep('POST','redeem','Redeem Earn shares','earn','JWT','SupplyRequest','Supply','amount means shares, not token amount. Queues shares and pays immediately to the extent that pool cash is available. Remaining queuedShares settle as liquidity returns.',{'asset':'USDT','amount':'100.00000000'})
@@ -256,7 +256,14 @@ ep('POST','toggle-dca','Pause or resume purchase plan','automation','JWT','IdReq
 for path in ['add-liquidity','remove-liquidity','swap']:ep('POST',path,'Retired '+path,'retired','JWT','Empty','Error','Returns 410 Gone. Use liquidity-deposit/liquidity-withdraw, or place ordinary spot orders against the integrated AMM.',{})
 ep('POST','faucet','Disabled development faucet','retired','JWT','Empty','Message','Disabled in the configured exchange; returns 404. Local test funding is an operator CLI operation, not a public funding API.',{})
 
-spec={'openapi':'3.0.3','info':{'title':'Nov\u010di\u0107 Public API','version':'1.7.0','description':'Implemented public REST interface. Amounts and integer values are serialized as strings. No production base URL is announced.'},'servers':[{'url':'http://127.0.0.1:8081','description':'Local exchange'}],'paths':{},'components':{'schemas':schemas,'securitySchemes':{'Bearer':{'type':'http','scheme':'bearer','bearerFormat':'JWT'},'SignedKey':{'type':'apiKey','in':'header','name':'X-Api-Key','description':'Requires X-Api-Timestamp, X-Api-Nonce and X-Api-Signature. See authentication guide.'},'RefreshCookie':{'type':'apiKey','in':'cookie','name':'novcic_refresh'}}}}
+obj('BinaryMarket',{'symbol':field('string','symbol'),'duration':field('int','duration'),'multiplier':field('decimal','multiplier'),'serverTime':field('DateTime','serverTime'),'points':arr('SpotPrint')})
+obj('BinaryPage',{'active':arr('BinaryTicket'),'history':arr('BinaryTicket'),'next':field('string?','next')})
+obj('Analytics',{'current':ref('Valuation'),'history':arr('Valuation'),'fills':arr('FillSummary'),'outcomes':arr('Outcome'),'transactions':arr('LedgerEntry')})
+ep('GET','binary/market','Live Bybit spot reference','binary','Public',None,'BinaryMarket','BTCUSDT recent trades sampled once per second for six minutes. Check serverTime against the newest point. Entries require data at most five seconds old.')
+ep('GET','binary','Open and settled positions','binary','Read',None,'BinaryPage','Signed keys require Binary permission. Returns all pending tickets and up to 50 results by descending ID. Pass next as before until null.')
+ep('POST','binary','Open a five-minute position','binary','Trade','BinaryRequest','BinaryTicket','Signed keys require Binary permission. Direction Up or Down, 1 to 1000 Unified Trading USDT, two decimals, ten pending positions maximum. Returns 1.90 times stake on a win, zero on loss. Ties refund. Insufficient reserve or stale price returns 400.',{'direction':'Up','stake':'10'})
+ep('GET','analytics','Account analytics','analytics','JWT',None,'Analytics','Inclusive UTC dates covering 1 to 366 days. Defaults to the last 30 calendar days. Current valuation is independent of date filters. Null marks or cost basis indicate incomplete coverage. Transactions include available and reserved movements.')
+spec={'openapi':'3.0.3','info':{'title':'Nov\u010di\u0107 Public API','version':'1.8.0','description':'Implemented public REST interface. Amounts and integer values are serialized as strings. No production base URL is announced.'},'servers':[{'url':'http://127.0.0.1:8081','description':'Local exchange'}],'paths':{},'components':{'schemas':schemas,'securitySchemes':{'Bearer':{'type':'http','scheme':'bearer','bearerFormat':'JWT'},'SignedKey':{'type':'apiKey','in':'header','name':'X-Api-Key','description':'Requires X-Api-Timestamp, X-Api-Nonce and X-Api-Signature. See authentication guide.'},'RefreshCookie':{'type':'apiKey','in':'cookie','name':'novcic_refresh'}}}}
 for e in endpoints:
     name=e['response'];response=arr(name[:-2]) if name.endswith('[]') else ref(name)
     status='410' if e['path'].split('/')[-1] in ['add-liquidity','remove-liquidity','swap'] else '404' if e['path']=='/api/faucet' else '200'
@@ -269,6 +276,9 @@ for e in endpoints:
     if '{id}' in e['path']:op['parameters'].append({'name':'id','in':'path','required':True,'schema':{'type':'string','format':'uuid'},'description':'Resource UUID.'})
     if e['path'] in ['/api/market','/api/candles']:op['parameters'].append({'name':'instrument','in':'query','required':False,'schema':{'type':'string','default':'BTCUSDT'}})
     if e['path']=='/api/candles':op['parameters'].append({'name':'interval','in':'query','required':False,'schema':{'type':'string','enum':['1m','5m','15m','1h'],'default':'1m'}})
+    if e['path']=='/api/binary' and e['method']=='GET':op['parameters'].append({'name':'before','in':'query','schema':{'type':'integer','format':'int64'},'description':'Exclusive ticket ID from next.'})
+    if e['path']=='/api/analytics':
+        for n in ['from','to']:op['parameters'].append({'name':n,'in':'query','schema':{'type':'string','format':'date'},'description':'Inclusive UTC calendar date.'})
     if e['path']=='/api/pnl-history':
         for name,schema,note in [
             ('instrument',{'type':'string'},'Optional canonical instrument ID; omitted means all permitted derivatives.'),
@@ -282,5 +292,5 @@ for e in endpoints:
     for code in ['400','401','403','429','503']:op['responses'].setdefault(code,{'description':{'400':'Validation or domain rule error.','401':'Authentication failed; body may be empty.','403':'Origin rejected.','429':'Authentication rate limit; body may be empty.','503':'Downstream unavailable; outcome may be ambiguous.'}[code]})
     spec['paths'].setdefault(e['path'],{})[e['method'].lower()]=op
 sources={str(p.relative_to(ROOT)).replace('\\','/'):hashlib.sha256(p.read_bytes().replace(b'\r\n',b'\n')).hexdigest() for folder in ['src/Novcic.Api','src/Novcic.Matching','src/Novcic.Core','src/Novcic.Custody'] for p in (ROOT/folder).glob('*.cs')}
-for file,data in [('openapi.json',spec),('endpoints.json',endpoints),('source-manifest.json',{'version':'1.7.0','files':sources})]:(OUT/file).write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+for file,data in [('openapi.json',spec),('endpoints.json',endpoints),('source-manifest.json',{'version':'1.8.0','files':sources})]:(OUT/file).write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
 print(f'Exported {len(endpoints)} operations and {len(schemas)} schemas.')

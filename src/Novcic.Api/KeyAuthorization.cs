@@ -5,12 +5,14 @@ using Novcic.Core;
 namespace Novcic.Api;
 public static class KeyAuthorization
 {
-    public static readonly string[] Products=["Spot","Perpetual","Future","Option"];
+    public static readonly string[] Products=["Spot","Perpetual","Future","Option","Binary"];
     public static string[]? Allowed(HttpContext c)=>c.User.FindFirstValue("scope")==null?null:(c.User.FindFirstValue("products")??"").Split(',',StringSplitOptions.RemoveEmptyEntries);
     public static async Task<bool> Permit(HttpContext c,string body)
     {
         var allowed=Allowed(c);if(allowed==null)return true;
         var path=c.Request.Path.Value!;
+        if(path=="/api/binary/market")return true;
+        if(path=="/api/binary")return allowed.Contains("Binary") && (c.Request.Method=="GET" || c.User.FindFirstValue("scope")=="Trade");
         if(c.Request.Method=="GET")return new[]{"/api/pnl-history","/api/balances","/api/orders","/api/trades","/api/ledger","/api/portfolio","/api/custody/history","/api/market","/api/config","/api/products","/api/candles","/api/network"}.Contains(path);
         var preview=path is "/api/order-preview" or "/api/leverage-preview";
         if(!preview&&c.User.FindFirstValue("scope")!="Trade")return false;

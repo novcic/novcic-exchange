@@ -6,6 +6,10 @@ This checkout now lives in `NovcicExchange/`. Run exchange commands from this di
 
 After public API or branding changes, run `python scripts/sync-docs.py` and `python scripts/check-contract.py`, then regenerate and validate the sibling docs. See `../docs/docs/maintenance.md` for the release workflow. Default derivative AMM depth is five levels per side, controlled by `Amm:DerivativeLevels` (1–20); the levels divide the existing collateral budget.
 
+## Hosted demo
+
+Open [the demo](https://novcic.nk.ax/), [the interface guides](https://novcic.nk.ax/docs/) or the [deployment runbook](deploy/README.md). Up/Down uses live Bybit BTCUSDT and sponsored demo USDT. Account analytics includes historical allocation, results and transaction export. Load testing uses a separate [client and reports](https://github.com/novcic/novcic-loadtest/tree/dev/reports) against a private stack.
+
 ## Run the expanded exchange
 
 Requirements: Docker with its Linux engine running, Node.js 22+, and .NET 10 SDK for backend development/tests.

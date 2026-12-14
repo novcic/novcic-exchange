@@ -1,3 +1,4 @@
+using OpenTelemetry.Metrics;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -19,13 +20,24 @@ if(fees.DerivativeLevels<1||fees.DerivativeLevels>20)throw new InvalidOperationE
 builder.Services.AddSingleton(fees);
 builder.Services.AddScoped<TradingService>();
 builder.Services.AddHttpClient();
+builder.Services.AddSingleton<BinaryFeed>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<BinaryFeed>());
+builder.Services.AddHostedService<ValuationWorker>();
 builder.Services.AddHostedService<IndexWorker>();
 builder.Services.AddHostedService<OptionReferenceWorker>();
 builder.Services.AddHostedService<SettlementRecoveryWorker>();
 builder.Services.AddHostedService<LifecycleWorker>();
 builder.Services.AddHostedService<ProtectionWorker>();
 var key = builder.Configuration["InternalKey"] ?? throw new InvalidOperationException("InternalKey is required.");
+builder.Services.AddOpenTelemetry().WithMetrics(m => m
+    .AddMeter("Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Http.Connections", "System.Runtime", "Novcic", "Npgsql")
+    .AddView("novcic_*_seconds", new ExplicitBucketHistogramConfiguration
+    {
+        Boundaries = [0.0001, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10]
+    })
+    .AddPrometheusExporter());
 var app = builder.Build();
+app.UseOpenTelemetryPrometheusScrapingEndpoint();
 using (var scope = app.Services.CreateScope()) {
     var db=scope.ServiceProvider.GetRequiredService<ExchangeDb>();await db.Database.MigrateAsync();
     await using var tx=await db.Database.BeginTransactionAsync();await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(74001234)");
@@ -54,7 +66,7 @@ app.MapGet("/trades/{user:guid}", async (Guid user, ExchangeDb db) => await db.T
 app.MapGet("/market", async (string? instrument,ExchangeDb db,TradingService svc) => {
     var symbol=instrument??"BTCUSDT";
     await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
-    var orders = await db.Orders.AsNoTracking().Where(x => x.InstrumentId==symbol && x.Remaining > 0 && (x.Status == "Open" || x.Status == "PartiallyFilled")).OrderBy(x => x.Sequence)
+    var orders = await svc.VisibleOrders().Where(x => x.InstrumentId==symbol).OrderBy(x => x.Sequence)
         .Select(x => new { x.Id, x.Sequence, x.Side, x.Price, Quantity = x.Remaining, x.CreatedAt }).ToListAsync();
     var recent = await db.Trades.AsNoTracking().Where(x=>x.InstrumentId==symbol).OrderByDescending(x => x.Sequence).Take(100).ToListAsync();
     var day = DateTime.UtcNow.AddHours(-24);
@@ -97,5 +109,24 @@ app.MapPost("/withdraw/{user:guid}", async (Guid user, WithdrawalRequest body, H
     Results.Content(await svc.Command(user, req.Headers["Idempotency-Key"].ToString(), "withdraw", body, () => svc.Withdraw(user, body, config["ChainGeneration"] ?? throw new RuleException("Chain is not configured."))), "application/json"));
 app.MapPost("/withdraw-finish/{user:guid}/{id:guid}/{success:bool}", async (Guid user, Guid id, bool success, HttpRequest req, TradingService svc) =>
     Results.Content(await svc.Command(user, req.Headers["Idempotency-Key"].ToString(), "withdraw-finish", new { id, success }, () => svc.FinishWithdrawal(user, id, success)), "application/json"));
+app.MapGet("/binary/market", (BinaryFeed feed) => new
+{
+    symbol = "BTCUSDT", duration = 300, multiplier = 1.9m, serverTime = DateTime.UtcNow, points = feed.Chart
+});
+app.MapGet("/binary/{user:guid}", async (Guid user, ExchangeDb db, long? before) =>
+{
+    var rows = db.BinaryTickets.AsNoTracking().Where(t => t.UserId == user);
+    var history = await rows.Where(t => t.SettledAt != null && (before == null || t.Id < before))
+        .OrderByDescending(t => t.Id).Take(51).ToListAsync();
+    return new
+    {
+        active = await rows.Where(t => t.SettledAt == null).OrderByDescending(t => t.Id).ToListAsync(),
+        history = history.Take(50), next = history.Count > 50 ? history[49].Id.ToString() : null
+    };
+});
+app.MapPost("/binary/{user:guid}", async (Guid user, BinaryRequest body, HttpRequest req, TradingService svc, BinaryFeed feed) =>
+    Results.Content(await svc.Command(user, req.Headers["Idempotency-Key"].ToString(), "binary", body,
+        () => svc.OpenBinary(user, body, feed.Trades.FirstOrDefault(), feed.Reserve)), "application/json"));
+app.MapGet("/analytics/{user:guid}", (Guid user, DateOnly? from, DateOnly? to, TradingService svc) => svc.Insights(user, from, to));
 app.MapProducts();
 app.Run();

@@ -7,6 +7,14 @@ public record QueueWithdrawal(decimal Shares,string Asset);
 public partial class TradingService
 {
     private List<Order> priorQuotes = [];
+    public IQueryable<Order> VisibleOrders()
+    {
+        var cutoff = DateTime.UtcNow.AddSeconds(-3);
+        return db.Orders.AsNoTracking().Where(o => o.Remaining > 0 &&
+            (o.Status == "Open" || o.Status == "PartiallyFilled") &&
+            (o.QuoteValidatedAt >= cutoff || o.QuoteValidatedAt == null &&
+                (o.UserId != AmmAccount || o.CreatedAt >= cutoff)));
+    }
     public static readonly Guid AmmAccount=Guid.Parse("00000000-0000-4000-8000-000000000001");
     public static readonly Guid FeeAccount=Guid.Parse("00000000-0000-4000-8000-000000000002");
     public static decimal ExecutionFee(string kind, string side, decimal quantity, decimal price, decimal index, AmmSettings rates) => Down(
@@ -85,7 +93,16 @@ public partial class TradingService
     {
         var pool=await Amm();await EnsureWallets(AmmAccount);await EnsureWallets(FeeAccount);
         priorQuotes=await db.Orders.Where(x=>x.UserId==AmmAccount&&(x.Status=="Open"||x.Status=="PartiallyFilled")).OrderBy(x=>x.Sequence).ToListAsync();
-        await CancelAll(AmmAccount);await db.SaveChangesAsync();
+        // The full book is already tracked under the financial writer lock.
+        foreach (var old in priorQuotes) {
+            if (old.InstrumentId == "BTCUSDT")
+                Move(await Wallet(AmmAccount, old.Side == "Buy" ? "USDT" : "BTC"),
+                    old.Reserved, -old.Reserved, "Order cancellation", old.Id);
+            old.Reserved = 0;
+            old.Status = "Cancelled";
+            old.CancelReason = "User cancellation";
+        }
+        await db.SaveChangesAsync();
         if(pool.MakerId==null){
             var id=Guid.NewGuid();Move(await Wallet(AmmAccount,"BTC"),pool.Btc,0,"AMM reserve migration",id);Move(await Wallet(AmmAccount,"USDT"),pool.Usdt,0,"AMM reserve migration",id);
             SystemPost("amm:reserves","BTC",-pool.Btc,id);SystemPost("amm:reserves","USDT",-pool.Usdt,id);pool.Btc=0;pool.Usdt=0;pool.MakerId=AmmAccount;
@@ -190,6 +207,11 @@ public partial class TradingService
             }
         }
         var instruments=await db.Instruments.Where(i=>i.Kind!="Spot"&&i.Status=="Trading"&&(i.Expiry==null||i.Expiry>DateTime.UtcNow)).ToListAsync();
+        // All writers use the same transaction lock. A passive side can be staged
+        // against one snapshot, then included in risk before sizing the next side.
+        var resting = await db.Orders.AsNoTracking().Where(o => o.InstrumentId != "BTCUSDT" &&
+            (o.Status == "Open" || o.Status == "PartiallyFilled"))
+            .Select(o => new { o.InstrumentId, o.Side, o.Price }).ToListAsync();
         var budget=nav*0.2m/Math.Max(1,instruments.Count)/2;
         foreach(var i in instruments){
             var mark=await QuoteMark(i,index);if(mark==null||mark<=0)continue;
@@ -210,8 +232,27 @@ public partial class TradingService
                     quote=side=="Buy"?decimal.Floor(quote*100)/100:decimal.Ceiling(quote*100)/100;
                     quotes[quote]=quotes.GetValueOrDefault(quote)+step;
                 }
-                foreach(var quote in quotes)await MakerOrder(AmmAccount,i.Id,side,quote.Value,quote.Key,false);
+                foreach (var (price, quantity) in quotes) {
+                    if (price <= 0 || resting.Any(o => o.InstrumentId == i.Id && o.Side != side &&
+                        (side == "Buy" ? o.Price <= price : o.Price >= price))) continue;
+                    if (i.Kind != "Option" && OutsideFuturesPriceLimit(side, price, index)) continue;
+                    var row = priorQuotes.FirstOrDefault(o => o.Status == "Cancelled" && !o.ReduceOnly &&
+                        o.InstrumentId == i.Id && o.Side == side && o.Price == price && o.Remaining == quantity);
+                    if (row == null) {
+                        row = new Order { UserId = AmmAccount, InstrumentId = i.Id, Side = side,
+                            Price = price, Quantity = quantity, Remaining = quantity, Leverage = 1 };
+                        db.Orders.Add(row);
+                    }
+                    row.Status = row.Quantity == quantity ? "Open" : "PartiallyFilled";
+                    row.CancelReason = null;
+                    row.QuoteValidatedAt = DateTime.UtcNow;
+                    resting.Add(new { row.InstrumentId, row.Side, row.Price });
+                }
+                await db.SaveChangesAsync();
             }
         }
+        // Never publish an undercollateralized grid. Keep each quote's original
+        // freshness deadline even if a subsequent risk check takes a long time.
+        await CheckRisk(AmmAccount);
     }
 }

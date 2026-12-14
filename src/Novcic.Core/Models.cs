@@ -190,8 +190,15 @@ public class ExchangeDb(DbContextOptions<ExchangeDb> options) : DbContext(option
     public DbSet<LiquidityOperation> LiquidityOperations => Set<LiquidityOperation>();
     public DbSet<OptionReference> OptionReferences => Set<OptionReference>();
     public DbSet<SettlementReference> SettlementReferences => Set<SettlementReference>();
+    public DbSet<BinaryTicket> BinaryTickets => Set<BinaryTicket>();
+    public DbSet<BinaryPool> BinaryPools => Set<BinaryPool>();
+    public DbSet<Valuation> Valuations => Set<Valuation>();
     protected override void OnModelCreating(ModelBuilder m)
     {
+        m.Entity<Valuation>().ToTable("Valuations", "exchange").HasKey(v => new { v.UserId, v.Time });
+        m.Entity<BinaryTicket>().ToTable("BinaryTickets", "exchange").HasIndex(x => new { x.UserId, x.Id });
+        m.Entity<BinaryTicket>().HasIndex(x => new { x.SettledAt, x.ExpiresAt });
+        m.Entity<BinaryPool>().ToTable("BinaryPools", "exchange", t => t.HasCheckConstraint("binary_backed", "\"Cash\">=\"Reserved\" AND \"Reserved\">=0"));
         m.Entity<LiquidityOperation>().ToTable("LiquidityOperations","exchange").HasIndex(x=>new{x.UserId,x.CreatedAt});
         m.Entity<LiquidityOperation>().Property(x=>x.SourceAccount).HasDefaultValue("Unified Trading");
         m.Entity<OptionReference>().ToTable("OptionReferences","exchange").HasKey(x=>x.Symbol);

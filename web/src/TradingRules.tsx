@@ -117,7 +117,7 @@ export default function TradingRules(){
             <tr><th scope="row">Realized cash</th><td>Profits can remain unsettled until corresponding obligations fund the clearing pool. A positive equity or cash claim does not guarantee immediately transferable USDT.</td></tr>
           </tbody></table></div>
         </section>
-        <p className="rules-footer">These are Novčić’s current trading rules. For API details, see the <a href="https://novcic.github.io/docs/guides/risk/" target="_blank" rel="noopener noreferrer">risk and settlement guide <ArrowIcon/></a>.</p>
+        <p className="rules-footer">These are Novčić’s current trading rules. For API details, see the <a href="https://novcic.nk.ax/docs/guides/risk/" target="_blank" rel="noopener noreferrer">risk and settlement guide <ArrowIcon/></a>.</p>
       </div>
     </div>
   </main>;

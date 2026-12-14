@@ -7,6 +7,10 @@ namespace Novcic.Core;
 
 public partial class TradingService(ExchangeDb db, AmmSettings? settings = null)
 {
+    private static readonly System.Diagnostics.Metrics.Meter Metrics = new("Novcic");
+    private static readonly System.Diagnostics.Metrics.Histogram<double> Wait = Metrics.CreateHistogram<double>("novcic_writer_wait_seconds");
+    private static readonly System.Diagnostics.Metrics.Histogram<double> CommandTime = Metrics.CreateHistogram<double>("novcic_command_seconds");
+    private static readonly System.Diagnostics.Metrics.Histogram<double> CommitTime = Metrics.CreateHistogram<double>("novcic_commit_seconds");
     public static readonly string[] Kinds = ["Funding", "Unified Trading"];
     public static readonly string[] Assets = ["BTC", "USDT"];
 
@@ -16,8 +20,11 @@ public partial class TradingService(ExchangeDb db, AmmSettings? settings = null)
     {
         if (!Guid.TryParse(key, out _)) throw new RuleException("A UUID Idempotency-Key header is required.");
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(operation + JsonSerializer.Serialize(body, Wire.Json))));
+        var started = System.Diagnostics.Stopwatch.StartNew();
         await using var tx = await db.Database.BeginTransactionAsync();
+        var waiting = started.Elapsed;
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(74001234)");
+        Wait.Record((started.Elapsed - waiting).TotalSeconds);
         var existing = await db.Receipts.FindAsync(userId, key);
         if (existing != null)
         {
@@ -30,11 +37,14 @@ public partial class TradingService(ExchangeDb db, AmmSettings? settings = null)
         db.Receipts.Add(new Receipt { UserId = userId, Key = key, Fingerprint = fingerprint, Response = response });
         await db.SaveChangesAsync();
         var collateralTopUp = body is TransferRequest { To: "Unified Trading" };
-        if (!collateralTopUp && operation is "place" or "transfer" or "settle-cash" or "supply" or "borrow" or "repay" or "add-collateral" or "add-liquidity" or "swap") {
+        if (!collateralTopUp && operation is "binary" or "place" or "transfer" or "settle-cash" or "supply" or "borrow" or "repay" or "add-collateral" or "add-liquidity" or "swap") {
             if(body is not PlaceOrder { ReduceOnly: true }) await CheckRisk(userId);
         }
         await AdvanceRevision();
+        var committing = started.Elapsed;
         await tx.CommitAsync();
+        CommitTime.Record((started.Elapsed - committing).TotalSeconds);
+        CommandTime.Record(started.Elapsed.TotalSeconds, new KeyValuePair<string, object?>("operation", operation));
         return response;
     }
     public Task<int> AdvanceRevision()=>db.Database.ExecuteSqlRawAsync("UPDATE exchange.\"Revision\" SET \"Revision\"=\"Revision\"+1 WHERE \"Id\"=1");

@@ -12,7 +12,7 @@ public static class ProductRoutes
             var instruments=await db.Instruments.AsNoTracking().OrderBy(x=>x.Expiry).ThenBy(x=>x.Id).ToListAsync();
             var day=DateTime.UtcNow.AddDays(-1);
             var recent=await db.Trades.AsNoTracking().Where(x=>x.CreatedAt>=day).OrderBy(x=>x.Sequence).ToListAsync();
-            var open=await db.Orders.AsNoTracking().Where(x=>x.Status=="Open"||x.Status=="PartiallyFilled").ToListAsync();
+            var open=await svc.VisibleOrders().ToListAsync();
             var tickers=instruments.Select(i=>{
                 var trades=recent.Where(t=>t.InstrumentId==i.Id).ToList();
                 var bids=PublicDepth.Build(open.Where(o=>o.InstrumentId==i.Id&&o.Side=="Buy").Select(o=>(o.Price!.Value,o.Remaining)),true);

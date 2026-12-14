@@ -1,3 +1,4 @@
+using OpenTelemetry.Metrics;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -56,9 +57,17 @@ builder.Services.AddHttpClient("custody", c => {
 builder.Services.AddRateLimiter(o => {
     o.RejectionStatusCode = 429;
     o.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "local",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("LoadEnvironment", false) ? 1000 : 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
+builder.Services.AddOpenTelemetry().WithMetrics(m => m
+    .AddMeter("Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Http.Connections", "System.Runtime", "Novcic", "Npgsql")
+    .AddView("novcic_*_seconds", new ExplicitBucketHistogramConfiguration
+    {
+        Boundaries = [0.0001, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10]
+    })
+    .AddPrometheusExporter());
 var app = builder.Build();
+app.UseOpenTelemetryPrometheusScrapingEndpoint();
 app.Use(async (context, next) => {
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     if (context.Request.Method == "POST" && context.Request.Headers.Origin.FirstOrDefault() is string origin &&
@@ -98,6 +107,10 @@ foreach (var route in new[] { "position-protection", "stop-closing", "amend-orde
     app.MapPost("/api/" + route, (HttpContext ctx, IHttpClientFactory f) => Proxy(ctx, f, $"/{route}/{UserId(ctx)}")).RequireAuthorization();
 app.MapPost("/api/orders/{id:guid}/cancel", (Guid id, HttpContext ctx, IHttpClientFactory f) => Proxy(ctx, f, $"/cancel/{UserId(ctx)}/{id}")).RequireAuthorization();
 app.MapHub<MarketHub>("/hubs/market");
+app.MapGet("/api/binary/market", (HttpContext ctx, IHttpClientFactory f) => Proxy(ctx, f, "/binary/market"));
+app.MapGet("/api/binary", (HttpContext ctx, IHttpClientFactory f) => Proxy(ctx, f, $"/binary/{UserId(ctx)}"+ctx.Request.QueryString)).RequireAuthorization();
+app.MapPost("/api/binary", (HttpContext ctx, IHttpClientFactory f) => Proxy(ctx, f, $"/binary/{UserId(ctx)}")).RequireAuthorization();
+app.MapGet("/api/analytics", (HttpContext ctx, IHttpClientFactory f) => Proxy(ctx, f, $"/analytics/{UserId(ctx)}"+ctx.Request.QueryString)).RequireAuthorization();
 app.MapApiKeys();
 app.MapProfiles();
 app.Run();
